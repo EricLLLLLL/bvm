@@ -1,4 +1,6 @@
 import { defineConfig } from 'vitepress';
+
+import { search } from './search';
 import {
   buildPageStructuredData,
   PAGE_LANGS,
@@ -14,6 +16,7 @@ const UMAMI_SRC = process.env.BVM_UMAMI_SRC?.trim();
 const UMAMI_WEBSITE_ID = process.env.BVM_UMAMI_WEBSITE_ID?.trim();
 const GOOGLE_SITE_VERIFICATION = process.env.BVM_GOOGLE_SITE_VERIFICATION?.trim() || SEARCH_VERIFICATION.googleDefault;
 const BING_SITE_VERIFICATION = process.env.BVM_BING_SITE_VERIFICATION?.trim();
+const BAIDU_SITE_VERIFICATION = process.env.BVM_BAIDU_SITE_VERIFICATION?.trim() || SEARCH_VERIFICATION.baiduDefault;
 
 const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
   ['meta', { name: 'viewport', content: 'width=device-width,initial-scale=1' }],
@@ -53,7 +56,7 @@ const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
           url: `${SITE_URL}/`,
           isAccessibleForFree: true,
           license: SITE_LINKS.githubLicense,
-          installUrl: SITE_LINKS.fromNpm,
+          installUrl: `${SITE_URL}/#install-bvm`,
           downloadUrl: SITE_LINKS.npm,
           softwareHelp: `${SITE_URL}/guide/troubleshooting`,
           description: 'BVM installs, switches, and isolates Bun versions across Windows, macOS, and Linux.',
@@ -95,6 +98,7 @@ if (process.env.NODE_ENV === 'production' && UMAMI_SRC && UMAMI_WEBSITE_ID) {
 
 export default defineConfig({
   head,
+  themeConfig: { search },
   cleanUrls: true,
   lastUpdated: true,
   sitemap: { hostname: SITE_URL },
@@ -104,9 +108,19 @@ export default defineConfig({
   transformPageData(pageData, { siteConfig }) {
     const canonicalUrl = pageUrl(pageData.relativePath);
     pageData.frontmatter.head ??= [];
+    if (pageData.relativePath === 'index.md') {
+      pageData.frontmatter.head.push(['meta', { name: 'baidu-site-verification', content: BAIDU_SITE_VERIFICATION }]);
+    }
     pageData.frontmatter.head.push(['link', { rel: 'canonical', href: canonicalUrl }]);
+    const locale = pageData.relativePath.startsWith('zh/') ? PAGE_LANGS.zh : PAGE_LANGS.root;
+    pageData.frontmatter.head.push(['meta', { property: 'og:locale', content: locale.replace('-', '_') }]);
     for (const alternate of pageAlternates(pageData.relativePath, siteConfig.pages)) {
       pageData.frontmatter.head.push(['link', { rel: 'alternate', ...alternate }]);
+      if (alternate.hreflang !== locale && alternate.hreflang !== 'x-default') {
+        pageData.frontmatter.head.push(['meta', {
+          property: 'og:locale:alternate', content: alternate.hreflang.replace('-', '_'),
+        }]);
+      }
     }
 
     // Per-page og:description from frontmatter description
@@ -161,22 +175,30 @@ export default defineConfig({
         nav: [
           { text: 'Guide', link: '/guide/getting-started' },
           { text: 'Switch versions', link: '/bun-version-manager' },
-          { text: 'About', link: '/about' },
-          { text: 'For AI Clients', link: '/for-ai-clients' },
-          { text: 'Troubleshooting', link: '/guide/troubleshooting' },
+          {
+            text: 'Resources',
+            items: [
+              { text: 'Troubleshooting', link: '/guide/troubleshooting' },
+              { text: 'Verify npm setup', link: '/from/npm' },
+              { text: 'For AI clients', link: '/for-ai-clients' },
+              { text: 'About BVM', link: '/about' },
+            ],
+          },
         ],
         sidebar: [
           {
             text: 'Guide',
             items: [
               { text: 'Getting Started', link: '/guide/getting-started' },
+              { text: 'Bun download mirrors', link: '/guide/bun-mirrors' },
               { text: 'Switch Bun versions', link: '/bun-version-manager' },
               { text: 'What is bvm-core?', link: '/bvm-core' },
+              { text: 'Verify npm setup', link: '/from/npm' },
               { text: 'BVM, BunVM, and Bum', link: '/compare-bun-version-managers' },
               { text: 'About', link: '/about' },
               { text: 'For AI Clients', link: '/for-ai-clients' },
               { text: 'Troubleshooting', link: '/guide/troubleshooting' },
-              { text: 'Architecture (中文)', link: '/zh/guide/architecture' },
+              { text: 'Architecture', link: '/guide/architecture' },
             ],
           },
         ],
@@ -198,18 +220,26 @@ export default defineConfig({
         nav: [
           { text: '指南', link: '/zh/guide/getting-started' },
           { text: '版本切换', link: '/zh/bun-version-manager' },
-          { text: '关于', link: '/zh/about' },
-          { text: 'AI 接入', link: '/zh/for-ai-clients' },
-          { text: '排障', link: '/zh/guide/troubleshooting' },
-          { text: '架构', link: '/zh/guide/architecture' },
+          {
+            text: '更多文档',
+            items: [
+              { text: '常见问题排查', link: '/zh/guide/troubleshooting' },
+              { text: '检查 npm 安装', link: '/zh/from/npm' },
+              { text: 'AI 接入', link: '/zh/for-ai-clients' },
+              { text: '架构', link: '/zh/guide/architecture' },
+              { text: '关于 BVM', link: '/zh/about' },
+            ],
+          },
         ],
         sidebar: [
           {
             text: '指南',
             items: [
               { text: '快速开始', link: '/zh/guide/getting-started' },
+              { text: 'Bun 国内镜像与下载', link: '/zh/guide/bun-mirrors' },
               { text: '切换 Bun 版本', link: '/zh/bun-version-manager' },
               { text: '什么是 bvm-core？', link: '/zh/bvm-core' },
+              { text: '检查 npm 安装', link: '/zh/from/npm' },
               { text: 'BVM、BunVM 和 Bum', link: '/zh/compare-bun-version-managers' },
               { text: '关于', link: '/zh/about' },
               { text: 'AI 客户端接入', link: '/zh/for-ai-clients' },

@@ -10,7 +10,7 @@
 - [Official Site](https://bvm-core.nexsail.top): Documentation portal.
 - [Docs LLM Index](https://bvm-core.nexsail.top/llms.txt): LLM-friendly site index.
 - [Docs LLM Full Context](https://bvm-core.nexsail.top/llms-full.txt): Aggregated markdown context for documentation.
-- [From NPM (Start Here)](https://bvm-core.nexsail.top/from/npm): NPM users onboarding path.
+- [Verify BVM after npm installation](https://bvm-core.nexsail.top/from/npm) explains how to check PATH in PowerShell and Unix shells.
 - [Getting Started](https://bvm-core.nexsail.top/guide/getting-started): Step-by-step setup and first usage.
 - [中文快速开始](https://bvm-core.nexsail.top/zh/guide/getting-started): 中文入门指引。
 
@@ -18,15 +18,18 @@
 
 - [CLI Overview](https://github.com/EricLLLLLL/bvm/blob/main/README.md): `bvm install`, `bvm use`, `bvm default`, `bvm ls`, `bvm ls-remote`, `bvm uninstall`, `bvm upgrade`.
 - [Runtime Command Execution](https://github.com/EricLLLLLL/bvm/blob/main/README.md): `bvm run <version> <entry>`.
-- [Project Version Pinning](https://github.com/EricLLLLLL/bvm/blob/main/README.md): `.bvmrc` support for automatic project-level version switching.
+- [Project version pinning](https://bvm-core.nexsail.top/bun-version-manager#pin-a-version) explains how to use `.bvmrc` in a repository.
 
 ## Troubleshooting
 
+- [Bun download mirrors](https://bvm-core.nexsail.top/guide/bun-mirrors) covers registry selection and SHA-512 checks.
+- [国内镜像与下载](https://bvm-core.nexsail.top/zh/guide/bun-mirrors) 介绍如何测试镜像和排查安装失败。
 - [Troubleshooting (English)](https://bvm-core.nexsail.top/guide/troubleshooting): PATH, shim, and environment diagnostics.
 - [排障（中文）](https://bvm-core.nexsail.top/zh/guide/troubleshooting): 中文排障指南。
 - [Issue Tracker](https://github.com/EricLLLLLL/bvm/issues): Report bugs and edge cases.
 
 ## Optional
 
-- [Architecture Notes (中文)](https://bvm-core.nexsail.top/zh/guide/architecture): Bunker architecture and isolation model.
-- [WeChat Official Account](https://bvm-core.nexsail.top/wechat): Product updates and announcements.
+- [BVM architecture](https://bvm-core.nexsail.top/guide/architecture) describes the CLI, shims and runtime isolation.
+- [BVM 架构](https://bvm-core.nexsail.top/zh/guide/architecture) 介绍命令解析、版本隔离与发布流程。
+- [GitHub Releases](https://github.com/EricLLLLLL/bvm/releases) lists releases and downloads.

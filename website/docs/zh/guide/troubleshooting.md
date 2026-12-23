@@ -1,9 +1,11 @@
 ---
-title: 排障
-description: 解决 BVM 常见问题 — 全局包隔离、PATH 冲突、shim 错误和版本切换问题。
+title: BVM 常见问题排查 | Bun 路径冲突和全局命令丢失
+description: 切换 Bun 版本后找不到全局工具，或仍在使用旧版 Bun？检查 Windows、macOS 和 Linux 的 PATH、命令路径、终端配置和下载源。
 ---
 
-# 排障
+# 排查 Bun 路径冲突和全局工具问题
+
+如果通过 npm 安装后找不到 `bvm` 命令，先[检查 npm 全局命令目录](/zh/from/npm)。如果能运行 `bvm`，但 Bun 调用的工具与预期不符，再按下文排查。
 
 ## 1）全局包没有隔离（切换版本后还有 pm2/cowsay 等）
 
@@ -22,7 +24,7 @@ bvm setup
 3. 验证（macOS/Linux）：
 
 ```bash
-which bun
+command -v bun
 ```
 
 期望：指向 `~/.bvm/shims/bun`。
@@ -38,7 +40,7 @@ where.exe bun
 where.exe cowsay
 ```
 
-期望：`where.exe bun` 里 `...\ .bvm\shims\bun.cmd` 排在 `...\ .bvm\current\bin\bun.exe` 前面。
+`where.exe bun` 的输出中，`.bvm\shims\bun.cmd` 应排在 `.bvm\current\bin\bun.exe` 前面。
 
 ## 3）安装了全局工具但找不到
 
@@ -84,3 +86,5 @@ BVM_REGISTRY=https://your-registry.example bvm install <version>
 ```
 
 显式模式具有最高优先级，不会静默使用公共回退。BVM 仍会要求 SHA-512 完整性元数据，校验通过后才安装运行时。
+
+参考[国内镜像与下载指南](/zh/guide/bun-mirrors)，了解如何测试下载源，并为单次安装指定镜像。指南包含 Windows PowerShell 示例。

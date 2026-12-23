@@ -9,7 +9,7 @@ Use `bvm use 1.5.0` to switch to an installed Bun release. If a project needs to
 
 These examples use [BVM (Bun Version Manager)](/), the `bvm` command provided by [`bvm-core`](/bvm-core). [Install BVM](/#install-bvm) first and open a new terminal.
 
-## Switch the active Bun version
+## Switch Bun versions with bvm use {#switch-the-active-bun-version}
 
 From a directory without a project version, list the releases on your machine. Install 1.5.0 if it is missing.
 
@@ -28,7 +28,7 @@ Installing a release makes it active. To switch back to an **already installed**
 | Run the test suite once with Bun 1.5.0 | `bvm run 1.5.0 test` |
 | Update the BVM tool itself | `bvm upgrade` |
 
-## Pin a version for one project {#pin-a-version}
+## Pin a project version with .bvmrc {#pin-a-version}
 
 Suppose your app needs Bun 1.5.0 while your other repositories follow the latest stable release. Create a plain text file named `.bvmrc` at the root of the app with just this line.
 

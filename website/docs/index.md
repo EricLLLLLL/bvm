@@ -19,7 +19,7 @@ hero:
       text: Switch Bun versions
       link: /bun-version-manager
     - theme: alt
-      text: Star on GitHub
+      text: GitHub
       link: https://github.com/EricLLLLLL/bvm
 
 features:
@@ -33,7 +33,7 @@ features:
     linkText: Read the setup guide
   - title: Reliable public mirrors for mainland China
     details: BVM tries npmmirror, Tencent Cloud and npm, then checks the download against its SHA-512 digest.
-    link: /guide/troubleshooting
+    link: /guide/bun-mirrors
     linkText: Troubleshoot downloads
 ---
 
@@ -59,3 +59,7 @@ bun --version
 Already have several versions installed? Run `bvm ls` to list them and `bvm use 1.5.0` to switch back. To keep a project on a specific release, [pin Bun with .bvmrc](/bun-version-manager#pin-a-version). If you installed via npm, [check your shell setup](/from/npm).
 
 </HomeLanding>
+
+## Official BVM downloads
+
+Use the installers above or browse [GitHub Releases](https://github.com/EricLLLLLL/bvm/releases) for release notes and downloads. The [bvm-core package on npm](https://www.npmjs.com/package/bvm-core) lists published package versions. If you found several similarly named tools, [compare BVM, BunVM and Bum](/compare-bun-version-managers).

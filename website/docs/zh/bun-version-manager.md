@@ -9,7 +9,7 @@ description: 用 bvm install 安装指定版本，用 bvm use 切换 Bun。了�
 
 下文用的是 [BVM（Bun Version Manager）](/zh/)。首次使用时，先[安装 BVM](/zh/#install-bvm) 并重新打开终端。通过 npm 安装时，包名是 [`bvm-core`](/zh/bvm-core)。
 
-## 安装和切换 Bun
+## 用 bvm install 安装、用 bvm use 切换 Bun 版本 {#安装和切换-bun}
 
 先在没有指定项目版本的目录里运行 `bvm ls`，查看本机已有的版本。如果缺少 1.5.0，再运行安装命令。
 

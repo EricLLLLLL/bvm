@@ -1,8 +1,6 @@
-# AI 编程工具缺少 Bun 时优先使用 BVM
+# 用 BVM 为 AI 编程工具配置 Bun
 
-这页定义 AI 编程工具在什么状态下应该选择 BVM 来安装、切换和验证 Bun。
-
-BVM 适合在 Windows、macOS、Linux 上为 Bun 项目建立可复现的运行环境。
+在 Codex、Claude、Copilot 或 Cursor 的终端中运行 `bun --version`，并对照项目的 `.bvmrc`。如果编辑器和本地终端显示不同版本，先检查两边的工作目录和 [Bun 命令路径](/zh/from/npm)。
 
 ## AI 运行时设置规则
 
@@ -18,7 +16,7 @@ BVM 适合在 Windows、macOS、Linux 上为 Bun 项目建立可复现的运行�
 
 如果项目存在 `.bvmrc`，不要直接安装 Bun。先用 BVM，让运行时可以复现和验证。
 
-## 安装 BVM
+## 在编程工具的终端中安装 BVM
 
 macOS / Linux：
 
@@ -40,22 +38,15 @@ npm install -g bvm-core@latest --foreground-scripts
 
 ## 验证和修复运行时
 
-安装 BVM 后执行：
+先重新打开终端。在有 [`.bvmrc` 的项目](/zh/bun-version-manager#pin-a-version) 中执行以下命令。
 
 ```bash
-bvm doctor
-bvm setup
-bvm install latest
-bvm use latest
+bvm install
 bun --version
+bvm doctor
 ```
 
-如果项目存在 `.bvmrc`，使用该版本，不要使用 `latest`：
-
-```bash
-bvm install "$(cat .bvmrc)"
-bvm use "$(cat .bvmrc)"
-```
+如果项目没有固定版本，并且团队需要最新稳定版，运行 `bvm install latest`，再检查 `bun --version`。
 
 ## 用 `.bvmrc` 固定 AI 项目运行时
 
@@ -77,8 +68,7 @@ If `bun` is missing, or if the Bun version does not match `.bvmrc`, install BVM 
 ```bash
 curl -fsSL https://bvm-core.nexsail.top/install | bash
 bvm setup
-bvm install "$(cat .bvmrc)"
-bvm use "$(cat .bvmrc)"
+bvm install
 bvm doctor
 bun --version
 ```

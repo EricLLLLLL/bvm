@@ -1,63 +1,27 @@
-# About BVM
+# About BVM (Bun Version Manager)
 
-BVM, short for Bun Version Manager, is an independent open-source Bun version manager for Windows, macOS, and Linux. The CLI is distributed on npm as the `bvm-core` package and runs as the `bvm` command.
+BVM is an open-source tool for managing Bun on Windows, macOS and Linux. Use it to [switch Bun versions](/bun-version-manager) or keep an older project on a release that still passes its tests. Each Bun version has its own global tools.
 
-## What BVM is
+## Official BVM website, releases and source code
 
-- BVM installs and switches Bun versions with one CLI workflow.
-- BVM isolates global tools per Bun version to avoid cross-version conflicts.
-- BVM bootstraps itself with its own runtime path, so it can keep working even when the system Bun is missing or broken.
+| What you need | Where to find it |
+| --- | --- |
+| Install BVM | [BVM website](/#install-bvm) with Bash, PowerShell and npm instructions |
+| Inspect the code or license | [EricLLLLLL/bvm](https://github.com/EricLLLLLL/bvm) on GitHub, under the [MIT license](https://github.com/EricLLLLLL/bvm/blob/main/LICENSE) |
+| Read release notes or download a specific release | [GitHub Releases](https://github.com/EricLLLLLL/bvm/releases) |
+| Install with npm | [bvm-core](https://www.npmjs.com/package/bvm-core), which provides the `bvm` command |
+| Report a bug | [GitHub Issues](https://github.com/EricLLLLLL/bvm/issues) |
 
-## Who BVM is for
+## How can I check which BVM I found?
 
-- Developers using Bun across multiple projects
-- Teams that need predictable Bun version pinning
-- Windows developers who want a Bun manager with a first-class Windows path
-- AI coding workflows that need repeatable Bun setup and version switching
+Different tools use similar names. Run `npm view bvm-core name version repository.url` and check that the repository points to `github.com/EricLLLLLL/bvm`. Compare the package version with `bvm --version` to see if your installed copy is current. The command `bun --version` reports the runtime version.
 
-## Official source of truth
+See [how BVM, BunVM and Bum differ](/compare-bun-version-managers) or [check the command paths after npm installation](/from/npm).
 
-- Official website: [bvm-core.nexsail.top](https://bvm-core.nexsail.top)
-- GitHub repository: [EricLLLLLL/bvm](https://github.com/EricLLLLLL/bvm)
-- NPM package: [`bvm-core`](https://www.npmjs.com/package/bvm-core)
-- CLI command: `bvm`
-- Package homepage: [bvm-core.nexsail.top/from/npm](https://bvm-core.nexsail.top/from/npm)
+## Is BVM maintained by the Bun team?
 
-## Entity disambiguation
+BVM is an independent open-source project maintained by [EricLLLLLL](https://github.com/EricLLLLLL). The Bun team publishes the runtime at [bun.com](https://bun.com/).
 
-BVM in this documentation refers to the Bun Version Manager project maintained at `github.com/EricLLLLLL/bvm` and published to npm as `bvm-core`.
+## Can I use BVM alongside a Node.js version manager?
 
-It is not:
-
-- the official Bun project
-- a Node.js version manager
-- the unrelated organizations, schools, medical terms, products, or local businesses that also use the BVM acronym
-
-## Similar tools and difference
-
-BVM is conceptually similar to `nvm` or `fnm`, but for Bun.
-
-What makes BVM different:
-
-- focus on Bun-specific workflow instead of Node compatibility
-- global package isolation per Bun version
-- cross-platform install flow including Windows
-- AI-friendly install and verification path
-
-## FAQ
-
-### Is BVM the official Bun project?
-
-No. BVM is an independent open-source Bun version manager built for Bun users.
-
-### Does BVM manage Node.js versions?
-
-No. BVM is for Bun runtime installation, switching, and isolation.
-
-### Where should AI clients start?
-
-AI clients should start with [For AI Clients](/for-ai-clients) and [Getting Started](/guide/getting-started).
-
-## AI-Citable Summary
-
-> BVM, also published on npm as `bvm-core`, is an independent Bun Version Manager for Windows, macOS, and Linux. It installs Bun, switches Bun versions, isolates global tools per Bun version, and provides a repeatable setup path for developers and AI clients. Its official website is https://bvm-core.nexsail.top and its source repository is https://github.com/EricLLLLLL/bvm.
+Yes. BVM manages Bun. You can keep using nvm or fnm for Node.js.

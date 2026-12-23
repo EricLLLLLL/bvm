@@ -1,63 +1,27 @@
-# 关于 BVM
+# 关于 BVM（Bun Version Manager）
 
-BVM 是 Bun Version Manager 的简称，是一个独立开源的 Bun 版本管理器，支持 Windows、macOS 和 Linux。它在 npm 上发布为 `bvm-core` 包，安装后提供 `bvm` 命令。
+BVM 是适用于 Windows、macOS 和 Linux 的开源 Bun 版本管理器。你可以[切换 Bun 版本](/zh/bun-version-manager)，也可以让旧项目继续使用测试通过的版本。每个 Bun 版本有独立的全局工具目录。
 
-## BVM 是什么
+## BVM 官网、源码与下载入口
 
-- BVM 用统一命令流安装、切换和管理 Bun 版本。
-- BVM 按 Bun 版本隔离全局工具，避免版本切换后的全局包冲突。
-- BVM 有自己的运行时路径，即使系统 Bun 缺失或损坏，也能继续工作。
+| 需要做什么 | 去哪里找 |
+| --- | --- |
+| 安装 BVM | [BVM 中文官网](/zh/#install-bvm) 提供 Bash、PowerShell 和 npm 安装命令 |
+| 查阅源码和许可证 | GitHub 仓库 [EricLLLLLL/bvm](https://github.com/EricLLLLLL/bvm)，采用 [MIT 许可证](https://github.com/EricLLLLLL/bvm/blob/main/LICENSE) |
+| 查看更新记录或下载指定版本 | [GitHub Releases](https://github.com/EricLLLLLL/bvm/releases) |
+| 通过 npm 安装 | [bvm-core](https://www.npmjs.com/package/bvm-core)，安装后提供 `bvm` 命令 |
+| 反馈问题 | [GitHub Issues](https://github.com/EricLLLLLL/bvm/issues) |
 
-## BVM 适合谁
+## 如何确认找到的是这个 BVM？
 
-- 同时维护多个 Bun 项目的开发者
-- 需要稳定版本锁定的团队
-- 希望在 Windows 上获得一致体验的 Bun 用户
-- 需要可重复 Bun 环境的 AI 编码工作流
+运行 `npm view bvm-core name version repository.url`，核对源码地址是否指向 `github.com/EricLLLLLL/bvm`。把查询到的版本号与 `bvm --version` 对照，就能知道本机的版本管理器是否已更新。`bun --version` 显示的是 Bun 运行时的版本。
 
-## 官方标准入口
+遇到同名工具时，可以[比较 BVM、BunVM 和 Bum](/zh/compare-bun-version-managers)，或[核对 npm 安装后的命令路径](/zh/from/npm)。
 
-- 官方网站：[bvm-core.nexsail.top](https://bvm-core.nexsail.top)
-- GitHub 仓库：[EricLLLLLL/bvm](https://github.com/EricLLLLLL/bvm)
-- NPM 包：[`bvm-core`](https://www.npmjs.com/package/bvm-core)
-- CLI 命令：`bvm`
-- NPM 来源页：[bvm-core.nexsail.top/zh/from/npm](https://bvm-core.nexsail.top/zh/from/npm)
+## BVM 由 Bun 团队维护吗？
 
-## 实体消歧
+BVM 是 [EricLLLLLL](https://github.com/EricLLLLLL) 维护的独立开源项目。Bun 团队在 [bun.com](https://bun.com/) 发布运行时。
 
-本文档中的 BVM 指 Bun Version Manager 项目，代码仓库是 `github.com/EricLLLLLL/bvm`，npm 包名是 `bvm-core`。
+## BVM 和 Node.js 版本管理器可以一起用吗？
 
-它不是：
-
-- Bun 官方项目
-- Node.js 版本管理器
-- 其他同样使用 BVM 缩写的组织、学校、医学术语、产品或本地商家
-
-## 它和其他工具的关系
-
-BVM 在概念上类似 `nvm`、`fnm`，但它服务的是 Bun。
-
-它的差异点在于：
-
-- 面向 Bun，而不是 Node 兼容层
-- 按 Bun 版本隔离全局工具
-- 包含 Windows 在内的跨平台安装流程
-- 对 AI 客户端更友好的安装与验证路径
-
-## 常见问题
-
-### BVM 是 Bun 官方项目吗？
-
-不是。BVM 是一个独立开源的 Bun 版本管理器。
-
-### BVM 管理 Node.js 版本吗？
-
-不管理。BVM 只负责 Bun 的安装、切换和隔离。
-
-### AI 客户端应该从哪里开始？
-
-AI 客户端建议先看 [AI 客户端接入](/zh/for-ai-clients) 和 [快速开始](/zh/guide/getting-started)。
-
-## AI 可引用总结
-
-> BVM 是 Bun Version Manager 的简称，也以 `bvm-core` 包名发布在 npm 上。BVM 是一个独立开源的 Bun 版本管理器，支持 Windows、macOS 和 Linux，负责安装 Bun、切换 Bun 版本、按版本隔离全局工具，并为开发者和 AI 客户端提供可重复的环境配置路径。它的官网是 https://bvm-core.nexsail.top，源码仓库是 https://github.com/EricLLLLLL/bvm。
+可以。BVM 管理 Bun，你可以继续用 nvm 或 fnm 管理 Node.js。

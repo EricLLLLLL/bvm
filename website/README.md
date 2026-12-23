@@ -6,11 +6,17 @@ To install dependencies:
 bun install
 ```
 
-To run:
+To preview the documentation locally, run the following from `website/`.
 
 ```bash
-bun run index.ts
+bun run dev
 ```
+
+The site uses VitePress local search with a separate index for each language. Open search with `Ctrl+K`, `Cmd+K` or `/`. Try `bvm use`, `.bvmrc` and `bvm-core` in both languages, then `版本切换` and `国内镜像` on the Chinese site.
+
+Edit the repository READMEs to change the getting-started guides. The build syncs them before creating the Markdown mirrors, `llms.txt`, search indexes and sitemap. Register new guide pages in `generate-ai-docs.ts` and link them from the navigation.
+
+The English architecture guide comes from `my-skills/bvm-architect/references/architecture.md`. Maintain its Chinese translation in `docs/zh/guide/architecture.md`.
 
 ## Analytics (optional)
 
@@ -27,8 +33,9 @@ This VitePress site supports build-time search engine verification tags:
 
 - `BVM_GOOGLE_SITE_VERIFICATION`
 - `BVM_BING_SITE_VERIFICATION`
+- `BVM_BAIDU_SITE_VERIFICATION`
 
-If `BVM_GOOGLE_SITE_VERIFICATION` is not set, the site falls back to the current production Google token in `website/docs/.vitepress/site.ts`.
+Google and Baidu fall back to the public verification tags in `website/docs/.vitepress/site.ts`. The Baidu tag appears on the root homepage. These values are visible in the HTML. Keep private submission credentials out of the build and repository.
 
 ## Build and deploy
 

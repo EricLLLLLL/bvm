@@ -38,10 +38,31 @@ describe('page structured data', () => {
   test('both home pages describe the same software in the correct language', () => {
     for (const [relativePath, inLanguage] of [['index.md', 'en-US'], ['zh/index.md', 'zh-CN']] as const) {
       const data = buildPageStructuredData({ ...baseInput, relativePath, canonicalUrl: pageUrl(relativePath) });
+      expect(data.some(entry => entry['@type'] === 'BreadcrumbList')).toBe(false);
       expect(data).toContainEqual(expect.objectContaining({
         '@type': 'WebPage',
         inLanguage,
         mainEntity: { '@id': `${SITE_URL}/#software` },
+      }));
+    }
+  });
+
+  test('connects each document to the right localized home without inventing directory pages', () => {
+    for (const prefix of ['', 'zh/']) {
+      const relativePath = prefix + 'from/npm.md';
+      const canonicalUrl = pageUrl(relativePath);
+      const data = buildPageStructuredData({ ...baseInput, relativePath, canonicalUrl, title: 'npm' });
+      const id = canonicalUrl + '#breadcrumb';
+      expect(data).toContainEqual(expect.objectContaining({
+        '@type': 'WebPage', breadcrumb: { '@id': id },
+      }));
+      expect(data).toContainEqual(expect.objectContaining({
+        '@id': id,
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'BVM', item: SITE_URL + '/' + prefix },
+          { '@type': 'ListItem', position: 2, name: 'npm', item: canonicalUrl },
+        ],
       }));
     }
   });

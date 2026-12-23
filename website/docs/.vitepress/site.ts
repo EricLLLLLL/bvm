@@ -24,6 +24,7 @@ export const SITE_LINKS = {
 
 export const SEARCH_VERIFICATION = {
   googleDefault: 'IMcyUrktAh6wU92AAoSovkOXVHMnnklzBuyjGGyFB6Q',
+  baiduDefault: 'codeva-Ein8thFUQ7',
 } as const;
 
 export const INSTALL_COMMANDS = {
@@ -82,12 +83,15 @@ export function buildPageStructuredData(input: PageStructuredDataInput): Record<
     : undefined;
   const webpageId = `${input.canonicalUrl}#webpage`;
   const software = { '@id': `${SITE_URL}/#software` };
-  const isHome = input.relativePath === 'index.md' || input.relativePath === 'zh/index.md';
+  const isChinese = input.relativePath.startsWith('zh/');
+  const homeUrl = pageUrl(isChinese ? 'zh/index.md' : 'index.md');
+  const isHome = input.canonicalUrl === homeUrl;
+  const breadcrumbId = `${input.canonicalUrl}#breadcrumb`;
   const shared = {
     name: input.title,
     description: input.description,
     url: input.canonicalUrl,
-    inLanguage: input.relativePath.startsWith('zh/') ? PAGE_LANGS.zh : PAGE_LANGS.root,
+    inLanguage: isChinese ? PAGE_LANGS.zh : PAGE_LANGS.root,
     ...(modifiedDate ? { dateModified: modifiedDate } : {}),
   };
   const entries: Record<string, unknown>[] = [
@@ -98,9 +102,21 @@ export function buildPageStructuredData(input: PageStructuredDataInput): Record<
       ...shared,
       isPartOf: { '@id': `${SITE_URL}/#website` },
       about: software,
-      ...(isHome ? { mainEntity: software } : {}),
+      ...(isHome ? { mainEntity: software } : { breadcrumb: { '@id': breadcrumbId } }),
     },
   ];
+
+  if (!isHome) {
+    entries.push({
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      '@id': breadcrumbId,
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'BVM', item: homeUrl },
+        { '@type': 'ListItem', position: 2, name: input.title, item: input.canonicalUrl },
+      ],
+    });
+  }
 
   if (isTechnicalArticle(input.relativePath)) {
     entries.push({

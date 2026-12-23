@@ -32,4 +32,15 @@ describe('public mirror documentation', () => {
     expect(read('website/docs/index.md')).toContain('Reliable public mirrors for mainland China');
     expect(read('website/docs/zh/index.md')).toContain('中国大陆公共镜像可靠下载');
   });
+
+  test('routes mirror searches to instructions for both operating system families', () => {
+    for (const prefix of ['', 'zh/']) {
+      const guide = read(`website/docs/${prefix}guide/bun-mirrors.md`);
+      expect(read(`website/docs/${prefix}index.md`)).toContain(`link: /${prefix}guide/bun-mirrors`);
+      expect(guide).toContain('bvm network test');
+      expect(guide).toContain('BVM_REGISTRY=https://registry.npmmirror.com');
+      expect(guide).toContain('Windows PowerShell');
+      expect(guide).toContain('macOS');
+    }
+  });
 });

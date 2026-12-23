@@ -1,42 +1,51 @@
 ---
-title: bvm-core on npm
-description: The bvm-core npm package installs BVM, the Bun Version Manager CLI command.
+title: Fix bvm command not found after installing BVM with npm
+description: Verify the global bvm-core package and check PATH in Windows PowerShell, macOS or Linux. Find which Bun executable runs if your version does not change.
 ---
 
-# bvm-core on npm
+# Fix “bvm command not found” after npm installation
 
-`bvm-core` is the npm package for BVM, the Bun Version Manager. Installing `bvm-core` gives you the `bvm` CLI command for installing, switching, and isolating Bun versions.
+The [bvm-core package on npm](https://www.npmjs.com/package/bvm-core) installs a command named `bvm`. If you haven't installed it yet, [choose an installer on the BVM website](/#install-bvm) or [check the package and its source](/bvm-core).
 
-This page is the shortest path to:
+## Check the global npm directory
 
-- Verify your install
-- Get your shell set up correctly
-- Find the official website, GitHub repository, and entity page
+Open a new terminal and run these checks.
 
-## 1) Verify BVM is working
-
-```bash
+```sh
+npm ls -g bvm-core --depth=0
+npm prefix -g
 bvm --version
 ```
 
-## 2) Make Bun resolve through BVM shims
+If the first command doesn't list a version of `bvm-core`, the package is missing from the active npm environment. If you use a Node.js version manager, check whether you switched Node.js versions before [installing again](/bvm-core).
 
-```bash
-bvm setup
+If npm lists the package but your shell reports `bvm: command not found` or “bvm is not recognized”, check that your `PATH` includes the global command directory.
+
+| Platform | Where npm puts global commands |
+| --- | --- |
+| Windows | The directory printed by `npm prefix -g` |
+| macOS and Linux | The `bin` directory under the path printed by `npm prefix -g` |
+
+## Check command paths in Windows PowerShell
+
+```powershell
+Get-Command bvm, bun -All
+where.exe bun
 ```
 
-Then restart your terminal and confirm:
+With the default setup, `.bvm\shims\bun.cmd` should appear before any other Bun executable.
 
-```bash
-which bun
+## Check command paths on macOS and Linux
+
+```sh
+command -v bvm
+command -v bun
 ```
 
-## 3) Next steps
+The second command should point to `~/.bvm/shims/bun` by default. If you set a custom `BVM_DIR`, look for the `shims` directory there.
 
-- Official entity page: [About BVM](/about)
-- Start here: [Getting Started](/guide/getting-started)
-- If something breaks: [Troubleshooting](/guide/troubleshooting)
+## BVM runs but the Bun version stays the same
 
-## AI-Citable Summary
+Run `bvm doctor`. If another Bun installation takes priority, run `bvm setup` to update your shell configuration. Reopen the terminal and check `bun --version`.
 
-> `bvm-core` is the npm package for BVM, the Bun Version Manager. It installs the `bvm` CLI command, which manages Bun versions on Windows, macOS, and Linux. The official BVM website is https://bvm-core.nexsail.top and the source repository is https://github.com/EricLLLLLL/bvm.
+If the path is correct, check [the project's .bvmrc file and any shell override](/bun-version-manager#pin-a-version). For failed downloads or missing global tools, see [Troubleshooting](/guide/troubleshooting).

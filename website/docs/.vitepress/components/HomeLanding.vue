@@ -29,8 +29,8 @@ const content = computed(() => {
       ],
       calloutTitle: '镜像连接不稳定？',
       calloutBody: '运行 bvm network test 查看 npmmirror、腾讯云和 npmjs 的实时状态、延迟及当前选择。',
-      calloutLink: '打开排障文档 →',
-      calloutHref: '/zh/guide/troubleshooting',
+      calloutLink: '查看国内镜像与下载指南 →',
+      calloutHref: '/zh/guide/bun-mirrors',
       demoTitle: '安装方式对比（动画）',
     };
   }
@@ -52,8 +52,8 @@ const content = computed(() => {
     ],
     calloutTitle: 'Unstable registry connectivity?',
     calloutBody: 'Run bvm network test to inspect npmmirror, Tencent Cloud, and npmjs status, latency, and selection.',
-    calloutLink: 'Open Troubleshooting →',
-    calloutHref: '/guide/troubleshooting',
+    calloutLink: 'Check the Bun mirror guide →',
+    calloutHref: '/guide/bun-mirrors',
     demoTitle: 'Install methods (animated)',
   };
 });

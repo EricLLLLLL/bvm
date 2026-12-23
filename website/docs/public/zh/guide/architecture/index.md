@@ -1,130 +1,64 @@
-# BVM Architecture Map
+# BVM 架构与运行时隔离
 
-This is an orientation map for the current design. Verify mutable details against the checked-out repository before acting.
+在一个项目里运行 `bun --version` 时，终端首先在 `PATH` 中找到 BVM 的命令入口。这个入口会根据当前终端和项目目录选择 Bun。即使切换了项目的 Bun 版本，执行 `bvm` 命令的私有运行时也可以保持不变。
 
-## Contents
+## 从哪里开始读源码
 
-1. Runtime model
-2. Installation surfaces
-3. CLI structure
-4. Shims and shell integration
-5. Registry and artifact flow
-6. Upgrade flow
-7. Tests and release
-8. Current review hotspots
+- 想知道为什么切换后版本号没有变化，可以先看[命令入口和版本优先级](#_4-shims-and-shell-integration)。
+- 想排查安装失败，可以从[安装流程](#_2-installation-surfaces)和[下载校验](#_5-registry-and-artifact-flow)开始。
+- 准备贡献代码时，可以对照 [GitHub 仓库](https://github.com/EricLLLLLL/bvm) 和[测试与发布流程](#_7-tests-and-release)。
 
-## 1. Runtime model
+## 私有运行时与项目版本
 
-BVM keeps two distinct concepts under `BVM_DIR`:
+BVM 的工作目录由 `BVM_DIR` 指定，默认位于用户主目录下的 `.bvm`。其中的两个 `current` 指向不同用途的运行时。
 
-- `runtime/<version>` stores physical Bun runtimes managed by BVM.
-- `runtime/current` points to the private Bun runtime that executes BVM.
-- `versions/<version>` exposes installed versions to user-facing version management.
-- `current` points to the user's active Bun version.
-- `aliases/` stores named version targets, including the default alias.
-- `src/`, `bin/`, and `shims/` contain the installed CLI core and command proxies.
+| 相对路径 | 用途 |
+| --- | --- |
+| `runtime/<version>` | 保存实际的 Bun 运行时文件 |
+| `runtime/current` | 指向运行 BVM 自身所需的私有 Bun |
+| `versions/<version>` | 为用户安装的 Bun 版本提供入口 |
+| `current` | 指向用户当前选择的 Bun |
+| `aliases/` | 保存默认版本和自定义别名 |
+| `src/`、`bin/`、`shims/` | 保存 CLI 核心、启动脚本和命令代理 |
 
-The private host runtime and active user runtime must remain independently replaceable.
+这种布局允许 BVM 独立更新自身的运行环境。项目仍能继续使用固定的 Bun 版本。
 
-## 2. Installation surfaces
+## 安装流程
 
-The supported installation surfaces are:
+macOS 和 Linux 使用 `install.sh`，Windows 使用 `install.ps1`，通过 npm 安装时会运行 `scripts/postinstall.js`。
 
-- `install.sh` for POSIX environments.
-- `install.ps1` for Windows PowerShell.
-- `scripts/postinstall.js` for npm or Bun package installation.
+安装器会准备私有运行时，避免把 BVM 自己的命令代理当成实际的 Bun 可执行文件。它还会在工作目录中安装 CLI 和对应平台的命令入口，建立版本链接并配置终端搜索路径。用户原先安装的 Bun 可以保留。
 
-They share behavioral contracts:
+## CLI 命令如何分发
 
-1. Resolve BVM package metadata through an npm-compatible registry.
-2. Require SHA-512 integrity metadata and verify the downloaded archive.
-3. Reject BVM-owned shims as bootstrap runtimes.
-4. Establish the private runtime and active-version links or junctions.
-5. install the CLI core and platform shims inside `BVM_DIR`.
-6. Configure PATH with deterministic BVM precedence.
-7. Preserve the official Bun installation and unrelated user files.
+`src/index.ts` 注册命令。`src/cli/app.ts` 解析参数、校验选项并调用 `src/commands/` 里的处理函数。`src/api.ts` 负责获取软件包及版本元数据，`src/command-runner.ts` 负责显示进度和错误。
 
-The scripts are platform-specific implementations. Keep behavior aligned through contract tests and generated templates rather than forcing textual duplication.
+例如，排查 `bvm install` 的版本解析问题，可以从 [install.ts](https://github.com/EricLLLLLL/bvm/blob/main/src/commands/install.ts) 开始。若失败发生在获取软件包元数据时，再检查 [api.ts](https://github.com/EricLLLLLL/bvm/blob/main/src/api.ts)。
 
-## 3. CLI structure
+## 命令入口和版本优先级
 
-- `src/index.ts` is the composition root and command registration surface.
-- `src/cli/app.ts` parses arguments, validates options, dispatches handlers, and centralizes top-level error reporting.
-- `src/commands/` contains command behavior.
-- `src/api.ts` owns registry and release metadata access.
-- `src/utils/` contains focused utilities; `src/utils.ts` still contains shared filesystem helpers.
-- `src/command-runner.ts` standardizes progress and failure presentation.
+命令代理（shim）的模板位于 `src/templates/`，构建后会同步到 `dist/`。执行 Bun 命令时，先检查当前终端的 `BVM_ACTIVE_VERSION`，再从工作目录向上查找最近的 `.bvmrc`，之后才使用共享的版本选择。不同 Bun 版本有各自的全局包目录。
 
-The current handler contract is equivalent to:
+`bvm setup` 会刷新命令入口。支持的 Unix shell 在配置文件中使用一对 `bvm initialize` 标记管理初始化代码。Windows 则通过用户环境变量设置路径，也可能更新 PowerShell 配置。修改后需要重新打开终端。[核对终端实际使用的 Bun 路径](/zh/from/npm)。
 
-```ts
-type CliFlags = Record<string, boolean | string | undefined>;
-type ActionHandler = (args: string[], flags: CliFlags) => Promise<void> | void;
-```
+## 下载源和完整性校验
 
-Keep parsing and routing small. Move reusable behavior into commands or focused utilities only when it has a clear owner.
+`src/utils/registry-selector.ts` 维护镜像列表、检测缓存和排序逻辑。自动模式会根据可用性、失败记录和延迟选择镜像。指定 `BVM_REGISTRY` 或兼容变量 `BVM_DOWNLOAD_MIRROR` 后，BVM 只使用指定源。安装下载的运行时之前，还需要通过 SHA-512 校验。
 
-## 4. Shims and shell integration
+运行 `bvm network` 查看当前顺序，运行 `bvm network test` 刷新检测结果。具体步骤见[国内镜像与下载指南](/zh/guide/bun-mirrors)。
 
-Generated templates live under `src/templates/` and are exported to `dist/` during build.
+## BVM 如何升级
 
-Shims provide command routing and version isolation. Complex routing may start Bun and execute a JavaScript shim, so avoid unverified zero-latency claims.
+`src/commands/upgrade.ts` 根据安装来源选择升级路径。通过包管理器安装时，由对应的包管理器执行全局升级。独立安装时，BVM 获取新版本的包信息，校验下载文件，更新 CLI 核心和平台对应的命令代理，并刷新终端配置。
 
-Shell configuration uses standardized markers:
+## 测试与发布
 
-```text
-# >>> bvm initialize >>>
-# <<< bvm initialize <<<
-```
+持续集成覆盖 Ubuntu、macOS 和 Windows。Linux 还会检查覆盖率和软件包内容。具体检查项见 [CI 工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/ci.yml)。
 
-The block is kept at the end of the relevant shell configuration file to preserve PATH precedence. Windows persists PATH through user environment settings and may additionally update the PowerShell profile.
+本地 `release` 脚本负责准备文件。向主分支推送后，[发布工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/auto-release.yml) 先查询 npm。版本已存在时跳过发布。新版本通过验证后，工作流创建标签、发布 npm 包并上传 GitHub Release 文件。
 
-## 5. Registry and artifact flow
+## 修改代码时的检查重点
 
-BVM uses npm-compatible registry metadata for BVM packages and Bun runtime packages. `src/utils/registry-selector.ts` owns the shared candidate model, versioned health cache, ranking, and explicit-source precedence. Automatic mode ranks npmmirror, Tencent Cloud's npm mirror, and npmjs. Metadata and archive failures advance through that ordered list.
-
-`BVM_REGISTRY` and `BVM_DOWNLOAD_MIRROR` select one authoritative custom source. Explicit mode does not silently fall back to the public catalog. `bvm network` reads the cached ranking; `bvm network test` refreshes connectivity and latency data.
-
-Published BVM artifacts are available through:
-
-- The `bvm-core` npm package, which includes `dist/index.js`, platform shims, installers, and postinstall logic.
-- GitHub Release attachments for the immutable release tag.
-- The website install function, which resolves the published version and serves the tagged installer.
-
-Git tags do not currently contain generated `dist/` files. Do not construct GitHub jsDelivr `dist/` URLs from a tag.
-
-## 6. Upgrade flow
-
-`src/commands/upgrade.ts` supports two paths:
-
-- Package-manager installation: execute a global npm or Bun package upgrade using the selected registry.
-- Standalone installation: read the latest npm release metadata, download the package tarball, then replace the CLI core and the applicable platform shim.
-
-The standalone path updates `index.js`, the Unix shim on POSIX, or the JavaScript shim on Windows. It then refreshes shell configuration. Verify extraction, integrity, rollback, and cleanup behavior when changing this path.
-
-## 7. Tests and release
-
-The current CI matrix covers Ubuntu, macOS, and Windows. POSIX-heavy suites and native Windows suites are intentionally separated. Linux additionally runs coverage and package-content validation.
-
-The local `release` script prepares files only. The production workflow publishes an npm version that does not already exist, creates an immutable tag, uploads GitHub Release assets, triggers the npm mirror, and purges npm jsDelivr caches.
-
-Inspect these files for current behavior:
-
-- `package.json`
-- `.github/workflows/ci.yml`
-- `.github/workflows/auto-release.yml`
-- `scripts/release.ts`
-- `test/release_contract.test.ts`
-
-## 8. Current review hotspots
-
-These are review targets, not pre-approved refactors:
-
-- `src/commands/setup.ts` combines migration, shell discovery, POSIX profile editing, Windows environment persistence, and PowerShell profile work.
-- `src/commands/install.ts` combines resolution, download retries, progress reporting, extraction, activation, and shell setup.
-- `scripts/postinstall.js` repeats parts of installer policy outside the typed source tree.
-- `src/utils.ts` remains a mixed shared-helper module beside the focused `src/utils/` directory.
-- Installer parity depends on tests and generation conventions rather than a single shared implementation.
-- Architecture documentation and skills can drift from the release workflow unless mutable facts are re-verified.
-
-Before extracting modules, map callers and tests. Prefer ownership boundaries that reduce repeated policy without introducing a framework layer.
+- 修改安装流程时，同时核对 Shell、PowerShell 和 npm 安装器对下载源和校验失败的处理。
+- 修改终端初始化时，确认多次运行 `bvm setup` 不会重复写入配置，并检查已有 Bun 的路径。
+- 修改升级逻辑时，验证下载失败、解压失败和回滚场景。发布文件以 [npm 包](/zh/bvm-core) 和 [GitHub Releases](https://github.com/EricLLLLLL/bvm/releases) 为准。

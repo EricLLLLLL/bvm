@@ -1,9 +1,11 @@
 ---
-title: Troubleshooting
-description: Fix common BVM issues — global install isolation, PATH conflicts, shim errors, and version switching problems.
+title: Troubleshoot BVM PATH conflicts and missing global tools
+description: Check which Bun executable runs after a version switch. Fix missing global commands, shell setup problems and failed Bun downloads on Windows, macOS or Linux.
 ---
 
-# Troubleshooting
+# Troubleshoot Bun paths and global tools
+
+If your terminal cannot find `bvm` after npm installation, [check the npm global command directory](/from/npm). If `bvm` works but Bun uses the wrong tools, start with the steps below.
 
 ## 1) Global installs are not isolated (tools appear after switching versions)
 
@@ -22,7 +24,7 @@ bvm setup
 3. Verify:
 
 ```bash
-which bun
+command -v bun
 ```
 
 Expected: it should point to `~/.bvm/shims/bun` (macOS/Linux).
@@ -88,3 +90,5 @@ BVM_REGISTRY=https://your-registry.example bvm install <version>
 ```
 
 Explicit mode is authoritative and does not silently use public fallbacks. BVM still requires SHA-512 integrity metadata before installing a downloaded runtime.
+
+See [how to test mirrors and choose a registry for one download](/guide/bun-mirrors), including a Windows PowerShell example.

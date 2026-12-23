@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { SITE_URL } from './docs/.vitepress/site';
+
 const root = join(import.meta.dir, '..');
 const docsRoot = join(import.meta.dir, 'docs');
 
@@ -15,25 +17,25 @@ export const DOC_SYNC_TARGETS: readonly DocSyncTarget[] = [
   {
     source: 'README.md',
     destination: 'guide/getting-started.md',
-    title: 'Getting Started',
-    description: 'Install BVM and manage multiple Bun versions on macOS, Linux, and Windows.',
+    title: 'Install BVM on Windows, macOS or Linux',
+    description: 'Choose the PowerShell, Bash or npm installer, check your first Bun version and learn the BVM commands for managing multiple projects and global packages.',
   },
   {
     source: 'README.zh-CN.md',
     destination: 'zh/guide/getting-started.md',
-    title: '快速开始',
-    description: '安装 BVM，在 macOS、Linux 和 Windows 上管理多个 Bun 版本。',
+    title: 'BVM 安装指南（Windows、macOS 和 Linux）',
+    description: '在 Windows、macOS 或 Linux 上通过 PowerShell、Bash 或 npm 安装 BVM。查看常用命令，测试国内镜像，用 .bvmrc 固定项目版本，排查全局工具冲突。',
   },
   {
     source: 'my-skills/bvm-architect/references/architecture.md',
-    destination: 'zh/guide/architecture.md',
-    title: '架构',
-    description: 'BVM 内部架构、安装流程和发布机制的参考文档，供贡献者和 AI 代理使用。',
+    destination: 'guide/architecture.md',
+    title: 'BVM architecture and Bun runtime isolation',
+    description: 'Trace a Bun command through BVM shell shims, runtime directories and registry selection. Explore how the CLI is installed, tested, upgraded and released.',
   },
 ] as const;
 
 export function rewriteForDocs(content: string, destination: string): string {
-  let rewritten = content;
+  let rewritten = content.replaceAll(`](${SITE_URL}/`, '](/');
 
   if (destination === 'guide/getting-started.md') {
     rewritten = rewritten

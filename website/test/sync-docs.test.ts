@@ -14,8 +14,9 @@ describe('documentation sync targets', () => {
     }));
     expect(DOC_SYNC_TARGETS).toContainEqual(expect.objectContaining({
       source: 'my-skills/bvm-architect/references/architecture.md',
-      destination: 'zh/guide/architecture.md',
+      destination: 'guide/architecture.md',
     }));
+    expect(DOC_SYNC_TARGETS.some(({ destination }) => destination === 'zh/guide/architecture.md')).toBe(false);
     expect(DOC_SYNC_TARGETS.some(({ destination }) => destination.endsWith('getting-started-zh.md'))).toBe(false);
   });
 
@@ -28,6 +29,13 @@ describe('documentation sync targets', () => {
   });
 
   test('removes trailing whitespace from generated documentation', () => {
-    expect(rewriteForDocs('first  \nsecond\t\n', 'zh/guide/architecture.md')).toBe('first\nsecond\n');
+    expect(rewriteForDocs('first  \nsecond\t\n', 'guide/architecture.md')).toBe('first\nsecond\n');
+  });
+
+  test('keeps the site navigation local and the installer URL absolute', () => {
+    const source = '[官网](https://bvm-core.nexsail.top/zh/#install-bvm)\nirm https://bvm-core.nexsail.top/install | iex';
+    expect(rewriteForDocs(source, 'zh/guide/getting-started.md')).toBe(
+      '[官网](/zh/#install-bvm)\nirm https://bvm-core.nexsail.top/install | iex',
+    );
   });
 });
