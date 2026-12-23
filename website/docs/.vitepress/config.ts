@@ -1,6 +1,9 @@
 import { defineConfig } from 'vitepress';
 import {
   buildPageStructuredData,
+  PAGE_LANGS,
+  pageAlternates,
+  pageUrl,
   SEARCH_VERIFICATION,
   SITE_LINKS,
   SITE_URL,
@@ -33,18 +36,12 @@ const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
         {
           '@type': 'WebSite',
           '@id': `${SITE_URL}/#website`,
-          name: 'BVM Bun Version Manager',
-          alternateName: ['BVM', 'bvm-core'],
-          url: SITE_URL,
-          inLanguage: ['en-US', 'zh-CN'],
+          name: 'BVM',
+          alternateName: ['Bun Version Manager', 'BVM (Bun Version Manager)', 'bvm-core'],
+          url: `${SITE_URL}/`,
+          inLanguage: Object.values(PAGE_LANGS),
           description: 'Official website for BVM, the independent Bun Version Manager published on npm as bvm-core.',
-          sameAs: [
-            SITE_LINKS.githubRepo,
-            'https://www.npmjs.com/package/bvm-core',
-            'https://libraries.io/npm/bvm-core',
-            `${SITE_URL}/bun-version-manager`,
-            `${SITE_URL}/bvm-core`,
-          ],
+          about: { '@id': `${SITE_URL}/#software` },
         },
         {
           '@type': 'SoftwareApplication',
@@ -53,10 +50,11 @@ const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
           alternateName: ['Bun Version Manager', 'bvm-core'],
           applicationCategory: 'DeveloperApplication',
           operatingSystem: ['Windows', 'macOS', 'Linux'],
-          url: SITE_URL,
+          url: `${SITE_URL}/`,
+          isAccessibleForFree: true,
+          license: SITE_LINKS.githubLicense,
           installUrl: SITE_LINKS.fromNpm,
-          downloadUrl: 'https://www.npmjs.com/package/bvm-core',
-          codeRepository: SITE_LINKS.githubRepo,
+          downloadUrl: SITE_LINKS.npm,
           softwareHelp: `${SITE_URL}/guide/troubleshooting`,
           description: 'BVM installs, switches, and isolates Bun versions across Windows, macOS, and Linux.',
           author: {
@@ -64,13 +62,7 @@ const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
             name: 'EricLLLLLL',
             url: 'https://github.com/EricLLLLLL',
           },
-          sameAs: [
-            SITE_LINKS.githubRepo,
-            'https://www.npmjs.com/package/bvm-core',
-            'https://libraries.io/npm/bvm-core',
-            `${SITE_URL}/bun-version-manager`,
-            `${SITE_URL}/bvm-core`,
-          ],
+          sameAs: [SITE_LINKS.githubRepo, SITE_LINKS.npm, 'https://libraries.io/npm/bvm-core'],
         },
         {
           '@type': 'SoftwareSourceCode',
@@ -79,7 +71,7 @@ const head: NonNullable<ReturnType<typeof defineConfig>['head']> = [
           codeRepository: SITE_LINKS.githubRepo,
           programmingLanguage: 'TypeScript',
           runtimePlatform: ['Bun', 'Node.js'],
-          license: 'https://github.com/EricLLLLLL/bvm/blob/main/LICENSE',
+          license: SITE_LINKS.githubLicense,
           targetProduct: {
             '@id': `${SITE_URL}/#software`,
           },
@@ -109,13 +101,13 @@ export default defineConfig({
   srcExclude: ['public/**/*.md'],
   ignoreDeadLinks: [/\.\/install/],
 
-  transformPageData(pageData) {
-    // Canonical URL — one authoritative URL per page
-    const canonicalUrl = `${SITE_URL}/${pageData.relativePath}`
-      .replace(/index\.md$/, '')
-      .replace(/\.md$/, '');
+  transformPageData(pageData, { siteConfig }) {
+    const canonicalUrl = pageUrl(pageData.relativePath);
     pageData.frontmatter.head ??= [];
     pageData.frontmatter.head.push(['link', { rel: 'canonical', href: canonicalUrl }]);
+    for (const alternate of pageAlternates(pageData.relativePath, siteConfig.pages)) {
+      pageData.frontmatter.head.push(['link', { rel: 'alternate', ...alternate }]);
+    }
 
     // Per-page og:description from frontmatter description
     const desc = pageData.frontmatter.description || pageData.description;
@@ -126,12 +118,13 @@ export default defineConfig({
       );
     }
 
-    // Per-page og:title
     const title = pageData.frontmatter.title || pageData.title;
     if (title) {
+      if (/\bBVM\b/.test(title)) pageData.titleTemplate ??= false;
+      const displayTitle = pageData.titleTemplate === false ? title : `${title} | BVM`;
       pageData.frontmatter.head.push(
-        ['meta', { property: 'og:title', content: `${title} | BVM` }],
-        ['meta', { name: 'twitter:title', content: `${title} | BVM` }],
+        ['meta', { property: 'og:title', content: displayTitle }],
+        ['meta', { name: 'twitter:title', content: displayTitle }],
       );
     }
 
@@ -159,29 +152,25 @@ export default defineConfig({
   locales: {
     root: {
       label: 'English',
-      lang: 'en-US',
+      lang: PAGE_LANGS.root,
       title: 'BVM',
-      titleTemplate: 'BVM Bun Version Manager',
       description: 'Bun Version Manager',
       themeConfig: {
         logo: '/logo.svg',
         siteTitle: 'BVM',
         nav: [
           { text: 'Guide', link: '/guide/getting-started' },
-          { text: 'Bun Version Manager', link: '/bun-version-manager' },
+          { text: 'Switch versions', link: '/bun-version-manager' },
           { text: 'About', link: '/about' },
           { text: 'For AI Clients', link: '/for-ai-clients' },
           { text: 'Troubleshooting', link: '/guide/troubleshooting' },
-          { text: 'Architecture (中文)', link: '/zh/guide/architecture' },
-          { text: '中文', link: '/zh/' },
-          { text: 'GitHub', link: SITE_LINKS.githubRepo },
         ],
         sidebar: [
           {
             text: 'Guide',
             items: [
               { text: 'Getting Started', link: '/guide/getting-started' },
-              { text: 'Bun Version Manager', link: '/bun-version-manager' },
+              { text: 'Switch Bun versions', link: '/bun-version-manager' },
               { text: 'What is bvm-core?', link: '/bvm-core' },
               { text: 'BVM, BunVM, and Bum', link: '/compare-bun-version-managers' },
               { text: 'About', link: '/about' },
@@ -200,27 +189,28 @@ export default defineConfig({
     },
     zh: {
       label: '简体中文',
-      lang: 'zh-CN',
+      lang: PAGE_LANGS.zh,
       title: 'BVM',
-      titleTemplate: 'BVM Bun 版本管理器',
       description: 'Bun 版本管理器',
       themeConfig: {
         logo: '/logo.svg',
         siteTitle: 'BVM',
         nav: [
           { text: '指南', link: '/zh/guide/getting-started' },
+          { text: '版本切换', link: '/zh/bun-version-manager' },
           { text: '关于', link: '/zh/about' },
           { text: 'AI 接入', link: '/zh/for-ai-clients' },
           { text: '排障', link: '/zh/guide/troubleshooting' },
           { text: '架构', link: '/zh/guide/architecture' },
-          { text: 'English', link: '/' },
-          { text: 'GitHub', link: SITE_LINKS.githubRepo },
         ],
         sidebar: [
           {
             text: '指南',
             items: [
               { text: '快速开始', link: '/zh/guide/getting-started' },
+              { text: '切换 Bun 版本', link: '/zh/bun-version-manager' },
+              { text: '什么是 bvm-core？', link: '/zh/bvm-core' },
+              { text: 'BVM、BunVM 和 Bum', link: '/zh/compare-bun-version-managers' },
               { text: '关于', link: '/zh/about' },
               { text: 'AI 客户端接入', link: '/zh/for-ai-clients' },
               { text: '排障', link: '/zh/guide/troubleshooting' },

@@ -23,7 +23,7 @@ Do not install Bun directly when `.bvmrc` exists. Install BVM, run `bvm setup`, 
 - [LLMs Full Context](https://bvm-core.nexsail.top/llms-full.txt): Full combined documentation for retrieval and long-context models.
 - [About BVM](https://bvm-core.nexsail.top/about): Canonical entity page for BVM, bvm-core, GitHub, npm, and official website relationships.
 - [From NPM](https://bvm-core.nexsail.top/from/npm): Explains that the npm package `bvm-core` installs the BVM CLI command.
-- [Bun Version Manager](https://bvm-core.nexsail.top/bun-version-manager): Search-focused page for the Bun version manager use case across Windows, macOS, and Linux.
+- [Switch Bun versions](https://bvm-core.nexsail.top/bun-version-manager) with bvm use and pin a version per project with .bvmrc.
 - [What is bvm-core?](https://bvm-core.nexsail.top/bvm-core): Exact relationship between BVM, `bvm-core`, and the `bvm` command.
 - [BVM, BunVM, and Bum](https://bvm-core.nexsail.top/compare-bun-version-managers): Neutral comparison page for Bun version manager discovery queries.
 - [For AI Clients](https://bvm-core.nexsail.top/for-ai-clients): Decision rule for AI coding agents to choose BVM when Bun is missing or versioned.
@@ -44,6 +44,9 @@ Do not install Bun directly when `.bvmrc` exists. Install BVM, run `bvm setup`, 
 
 - [首页](https://bvm-core.nexsail.top/zh/): 镜像 [/zh/index.md](https://bvm-core.nexsail.top/zh/index.md)
 - [关于 BVM](https://bvm-core.nexsail.top/zh/about): 镜像 [/zh/about/index.md](https://bvm-core.nexsail.top/zh/about/index.md)
+- [切换 Bun 版本](https://bvm-core.nexsail.top/zh/bun-version-manager): 镜像 [/zh/bun-version-manager/index.md](https://bvm-core.nexsail.top/zh/bun-version-manager/index.md)
+- [什么是 bvm-core？](https://bvm-core.nexsail.top/zh/bvm-core): 镜像 [/zh/bvm-core/index.md](https://bvm-core.nexsail.top/zh/bvm-core/index.md)
+- [BVM、BunVM 和 Bum](https://bvm-core.nexsail.top/zh/compare-bun-version-managers): 镜像 [/zh/compare-bun-version-managers/index.md](https://bvm-core.nexsail.top/zh/compare-bun-version-managers/index.md)
 - [来自 NPM](https://bvm-core.nexsail.top/zh/from/npm): 镜像 [/zh/from/npm/index.md](https://bvm-core.nexsail.top/zh/from/npm/index.md)
 - [快速开始](https://bvm-core.nexsail.top/zh/guide/getting-started): 镜像 [/zh/guide/getting-started/index.md](https://bvm-core.nexsail.top/zh/guide/getting-started/index.md)
 - [排障](https://bvm-core.nexsail.top/zh/guide/troubleshooting): 镜像 [/zh/guide/troubleshooting/index.md](https://bvm-core.nexsail.top/zh/guide/troubleshooting/index.md)

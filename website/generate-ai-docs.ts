@@ -1,6 +1,8 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 
+import { INSTALL_COMMANDS, SITE_URL } from './docs/.vitepress/site';
+
 type DocPage = {
   source: string;
   route: string;
@@ -24,6 +26,9 @@ const docPages: DocPage[] = [
   { source: 'for-ai-clients.md', route: '/for-ai-clients', title: 'For AI Clients', locale: 'en' },
   { source: 'zh/index.md', route: '/zh/', title: '首页', locale: 'zh', includeInFull: false },
   { source: 'zh/about.md', route: '/zh/about', title: '关于 BVM', locale: 'zh' },
+  { source: 'zh/bun-version-manager.md', route: '/zh/bun-version-manager', title: '切换 Bun 版本', locale: 'zh' },
+  { source: 'zh/bvm-core.md', route: '/zh/bvm-core', title: '什么是 bvm-core？', locale: 'zh' },
+  { source: 'zh/compare-bun-version-managers.md', route: '/zh/compare-bun-version-managers', title: 'BVM、BunVM 和 Bum', locale: 'zh' },
   { source: 'zh/from/npm.md', route: '/zh/from/npm', title: '来自 NPM', locale: 'zh' },
   { source: 'zh/guide/getting-started.md', route: '/zh/guide/getting-started', title: '快速开始', locale: 'zh' },
   { source: 'zh/guide/troubleshooting.md', route: '/zh/guide/troubleshooting', title: '排障', locale: 'zh' },
@@ -45,7 +50,16 @@ function stripFrontmatter(markdown: string): string {
 function sanitizeMarkdown(markdown: string): string {
   const withoutScripts = markdown.replace(/<script[\s\S]*?<\/script>/gi, '');
   const withoutStyles = withoutScripts.replace(/<style[\s\S]*?<\/style>/gi, '');
-  return withoutStyles.replace(/\n{3,}/g, '\n\n').trim();
+  return withoutStyles
+    .replace(/^<HomeLanding\b[^>]*>$/gm, [
+      `- macOS / Linux (Bash) · \`${INSTALL_COMMANDS.shell}\``,
+      `- Windows (PowerShell) · \`${INSTALL_COMMANDS.powershell}\``,
+      `- npm · \`${INSTALL_COMMANDS.npm}\``,
+    ].join('\n'))
+    .replace(/^<\/HomeLanding>$/gm, '')
+    .replace(/^(#{1,6} .+) \{#[\w-]+\}$/gm, '$1')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
 }
 
 function routeToMirrorPath(route: string): string {
@@ -114,7 +128,7 @@ function buildLlmsTxt(entries: Array<{ page: DocPage; mirrorUrl: string; pageUrl
   lines.push(`- [LLMs Full Context](${siteUrl}/llms-full.txt): Full combined documentation for retrieval and long-context models.`);
   lines.push(`- [About BVM](${siteUrl}/about): Canonical entity page for BVM, bvm-core, GitHub, npm, and official website relationships.`);
   lines.push(`- [From NPM](${siteUrl}/from/npm): Explains that the npm package \`bvm-core\` installs the BVM CLI command.`);
-  lines.push(`- [Bun Version Manager](${siteUrl}/bun-version-manager): Search-focused page for the Bun version manager use case across Windows, macOS, and Linux.`);
+  lines.push(`- [Switch Bun versions](${siteUrl}/bun-version-manager) with bvm use and pin a version per project with .bvmrc.`);
   lines.push(`- [What is bvm-core?](${siteUrl}/bvm-core): Exact relationship between BVM, \`bvm-core\`, and the \`bvm\` command.`);
   lines.push(`- [BVM, BunVM, and Bum](${siteUrl}/compare-bun-version-managers): Neutral comparison page for Bun version manager discovery queries.`);
   lines.push(`- [For AI Clients](${siteUrl}/for-ai-clients): Decision rule for AI coding agents to choose BVM when Bun is missing or versioned.`);
@@ -169,13 +183,12 @@ function buildLlmsFull(entries: Array<{ page: DocPage; content: string; pageUrl:
 }
 
 async function main(): Promise<void> {
-  const siteUrl = 'https://bvm-core.nexsail.top';
-  const entries = await generateMirrors(siteUrl);
+  const entries = await generateMirrors(SITE_URL);
 
   const llmsTxtPath = join(publicRoot, 'llms.txt');
   const llmsFullPath = join(publicRoot, 'llms-full.txt');
 
-  await writeFile(llmsTxtPath, buildLlmsTxt(entries, siteUrl), 'utf8');
+  await writeFile(llmsTxtPath, buildLlmsTxt(entries, SITE_URL), 'utf8');
   await writeFile(llmsFullPath, buildLlmsFull(entries), 'utf8');
 
   console.log(`✅ Generated ${entries.length} markdown mirrors`);

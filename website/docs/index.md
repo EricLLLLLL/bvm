@@ -1,44 +1,61 @@
 ---
-title: BVM Bun Version Manager (bvm-core)
+title: BVM (Bun Version Manager) | Install and switch Bun versions
 titleTemplate: false
-description: BVM provides reliable public-mirror Bun downloads for mainland China, version switching, and runtime isolation on Windows, macOS, and Linux.
+description: Install BVM (bvm-core) on Windows, macOS or Linux. Switch Bun versions with bvm use, pin a runtime per project with .bvmrc and keep global tools separate.
 layout: home
 
 hero:
   name: "BVM"
   text: "Bun Version Manager"
-  tagline: "Reliable public mirrors for mainland China. Install, switch, verify, and isolate Bun versions across Windows, macOS, and Linux."
+  tagline: "Install and switch Bun versions on Windows, macOS and Linux. Keep each project on the version it needs."
   image:
     src: /logo.svg
-    alt: BVM Logo
+    alt: BVM
   actions:
     - theme: brand
-      text: Get Started
-      link: /guide/getting-started
+      text: Install BVM
+      link: "#install-bvm"
     - theme: alt
-      text: Bun Version Manager
+      text: Switch Bun versions
       link: /bun-version-manager
     - theme: alt
       text: Star on GitHub
       link: https://github.com/EricLLLLLL/bvm
-    - theme: alt
-      text: 中文
-      link: /zh/
-    - theme: alt
-      text: Troubleshooting
-      link: /guide/troubleshooting
 
 features:
-  - title: 🚀 No Shell Startup Hook
-    details: BVM adds no shell startup hook; version resolution happens when its shims are invoked.
-  - title: 🛡️ Bunker Architecture
-    details: BVM manages its own isolated Bun runtime, ensuring stability even if your system Bun is broken or missing.
-  - title: 🌏 Mainland China Public Mirrors
-    details: Health-ranked npmmirror, Tencent Cloud, and npmjs sources with metadata and archive fallback plus SHA-512 verification.
+  - title: One Bun version per project
+    details: Put the version in .bvmrc. BVM reads it when you run Bun, including from a subdirectory.
+    link: /bun-version-manager
+    linkText: Pin a Bun version
+  - title: Isolated global tools
+    details: Each Bun version has its own global packages. Switch back and the tools you installed there are available again.
+    link: /guide/getting-started
+    linkText: Read the setup guide
+  - title: Reliable public mirrors for mainland China
+    details: BVM tries npmmirror, Tencent Cloud and npm, then checks the download against its SHA-512 digest.
+    link: /guide/troubleshooting
+    linkText: Troubleshoot downloads
 ---
 
 <script setup>
 import HomeLanding from './.vitepress/components/HomeLanding.vue';
 </script>
 
-<HomeLanding locale="en" />
+## Install BVM
+
+[BVM (Bun Version Manager)](/about) is an open-source command-line tool. Choose one installer below. If you use npm, the package is [`bvm-core`](/bvm-core) and the command it installs is `bvm`.
+
+<HomeLanding locale="en">
+
+## Switch Bun versions
+
+Open a new terminal outside a project with a `.bvmrc` file. For example, to run Bun 1.5.0, install it once and check the version your shell runs.
+
+```sh
+bvm install 1.5.0
+bun --version
+```
+
+Already have several versions installed? Run `bvm ls` to list them and `bvm use 1.5.0` to switch back. To keep a project on a specific release, [pin Bun with .bvmrc](/bun-version-manager#pin-a-version). If you installed via npm, [check your shell setup](/from/npm).
+
+</HomeLanding>

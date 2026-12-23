@@ -16,6 +16,7 @@ export const SITE_LINKS = {
   githubDiscussions: 'https://github.com/EricLLLLLL/bvm/discussions',
   githubReleases: 'https://github.com/EricLLLLLL/bvm/releases',
   githubLicense: 'https://github.com/EricLLLLLL/bvm/blob/main/LICENSE',
+  npm: 'https://www.npmjs.com/package/bvm-core',
   ogImage: `${SITE_URL}/og.png`,
   robots: `${SITE_URL}/robots.txt`,
   sitemap: `${SITE_URL}/sitemap.xml`,
@@ -24,6 +25,31 @@ export const SITE_LINKS = {
 export const SEARCH_VERIFICATION = {
   googleDefault: 'IMcyUrktAh6wU92AAoSovkOXVHMnnklzBuyjGGyFB6Q',
 } as const;
+
+export const INSTALL_COMMANDS = {
+  shell: `curl -fsSL ${SITE_LINKS.installScript} | bash`,
+  powershell: `irm ${SITE_LINKS.installScript} | iex`,
+  npm: 'npm install -g bvm-core@latest --foreground-scripts',
+} as const;
+
+export const PAGE_LANGS = { root: 'en-US', zh: 'zh-CN' } as const;
+
+export function pageUrl(relativePath: string): string {
+  const path = relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '');
+  return `${SITE_URL}/${path}`;
+}
+
+export function pageAlternates(relativePath: string, pages: readonly string[]) {
+  const english = relativePath.replace(/^zh\//, '');
+  const chinese = `zh/${english}`;
+  if (!pages.includes(english) || !pages.includes(chinese)) return [];
+
+  return [
+    { hreflang: PAGE_LANGS.root, href: pageUrl(english) },
+    { hreflang: PAGE_LANGS.zh, href: pageUrl(chinese) },
+    { hreflang: 'x-default', href: pageUrl(english) },
+  ];
+}
 
 export type PageFaq = {
   question: string;
@@ -55,10 +81,13 @@ export function buildPageStructuredData(input: PageStructuredDataInput): Record<
     ? new Date(input.lastUpdated as number).toISOString()
     : undefined;
   const webpageId = `${input.canonicalUrl}#webpage`;
+  const software = { '@id': `${SITE_URL}/#software` };
+  const isHome = input.relativePath === 'index.md' || input.relativePath === 'zh/index.md';
   const shared = {
     name: input.title,
     description: input.description,
     url: input.canonicalUrl,
+    inLanguage: input.relativePath.startsWith('zh/') ? PAGE_LANGS.zh : PAGE_LANGS.root,
     ...(modifiedDate ? { dateModified: modifiedDate } : {}),
   };
   const entries: Record<string, unknown>[] = [
@@ -68,7 +97,8 @@ export function buildPageStructuredData(input: PageStructuredDataInput): Record<
       '@id': webpageId,
       ...shared,
       isPartOf: { '@id': `${SITE_URL}/#website` },
-      about: { '@id': `${SITE_URL}/#software` },
+      about: software,
+      ...(isHome ? { mainEntity: software } : {}),
     },
   ];
 
@@ -79,7 +109,7 @@ export function buildPageStructuredData(input: PageStructuredDataInput): Record<
       '@id': `${input.canonicalUrl}#article`,
       ...shared,
       mainEntityOfPage: { '@id': webpageId },
-      about: { '@id': `${SITE_URL}/#software` },
+      about: software,
       author: {
         '@type': 'Person',
         name: 'EricLLLLLL',

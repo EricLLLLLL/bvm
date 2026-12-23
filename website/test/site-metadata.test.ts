@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 
-import { buildPageStructuredData } from '../docs/.vitepress/site';
+import { buildPageStructuredData, pageAlternates, pageUrl, SITE_URL } from '../docs/.vitepress/site';
 
 const baseInput = {
   canonicalUrl: 'https://bvm-core.nexsail.top/about',
@@ -9,7 +9,43 @@ const baseInput = {
   description: 'Official BVM entity page.',
 };
 
+describe('canonical and localized links', () => {
+  test('matches VitePress clean URLs and only strips whole index filenames', () => {
+    expect(pageUrl('index.md')).toBe(`${SITE_URL}/`);
+    expect(pageUrl('zh/index.md')).toBe(`${SITE_URL}/zh/`);
+    expect(pageUrl('guide/getting-started.md')).toBe(`${SITE_URL}/guide/getting-started`);
+    expect(pageUrl('guide/reindex.md')).toBe(`${SITE_URL}/guide/reindex`);
+  });
+
+  test('both translations link to themselves, each other and the English fallback', () => {
+    const pages = ['bun-version-manager.md', 'zh/bun-version-manager.md'];
+    for (const path of pages) {
+      expect(pageAlternates(path, pages)).toEqual([
+        { hreflang: 'en-US', href: `${SITE_URL}/bun-version-manager` },
+        { hreflang: 'zh-CN', href: `${SITE_URL}/zh/bun-version-manager` },
+        { hreflang: 'x-default', href: `${SITE_URL}/bun-version-manager` },
+      ]);
+    }
+  });
+
+  test('omits missing translations in both languages', () => {
+    const pages = ['bvm-core.md', 'zh/guide/architecture.md'];
+    for (const path of pages) expect(pageAlternates(path, pages)).toEqual([]);
+  });
+});
+
 describe('page structured data', () => {
+  test('both home pages describe the same software in the correct language', () => {
+    for (const [relativePath, inLanguage] of [['index.md', 'en-US'], ['zh/index.md', 'zh-CN']] as const) {
+      const data = buildPageStructuredData({ ...baseInput, relativePath, canonicalUrl: pageUrl(relativePath) });
+      expect(data).toContainEqual(expect.objectContaining({
+        '@type': 'WebPage',
+        inLanguage,
+        mainEntity: { '@id': `${SITE_URL}/#software` },
+      }));
+    }
+  });
+
   test('emits WebPage for every canonical HTML page', () => {
     const data = buildPageStructuredData(baseInput);
 

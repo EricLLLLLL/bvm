@@ -1,63 +1,36 @@
 ---
-title: What is bvm-core?
-description: bvm-core is the npm package for BVM, the Bun Version Manager. Installing bvm-core gives developers and AI coding agents the bvm CLI command.
+title: What is bvm-core? Install the BVM CLI with npm
+description: The bvm-core npm package installs BVM, the Bun Version Manager. Verify the package source, check which bvm your shell runs and choose the right upgrade command.
 ---
 
 # What is bvm-core?
 
-`bvm-core` is the npm package for BVM, the Bun Version Manager.
+[`bvm-core`](https://www.npmjs.com/package/bvm-core) is the npm package for [BVM (Bun Version Manager)](/). Install the package once, then run `bvm` to manage Bun on Windows, macOS or Linux.
 
-Installing `bvm-core` gives you the `bvm` command. The command manages Bun versions, switches the active Bun runtime, isolates global Bun tools, and verifies the setup across Windows, macOS, and Linux.
+| Name | Where you use it |
+| --- | --- |
+| BVM | The open-source project maintained at [EricLLLLLL/bvm](https://github.com/EricLLLLLL/bvm) |
+| `bvm-core` | The package name you pass to npm |
+| `bvm` | The command for managing Bun versions |
+| `bun` | The runtime that executes your code |
 
-## Name relationship
+## Install BVM with npm
 
-- Project name: BVM
-- Expanded name: Bun Version Manager
-- npm package: `bvm-core`
-- CLI command: `bvm`
-- Official website: https://bvm-core.nexsail.top
-- Source repository: https://github.com/EricLLLLLL/bvm
-
-## Install bvm-core
+If you already use Node.js, check the package metadata before installing. The repository URL should point to `github.com/EricLLLLLL/bvm`.
 
 ```sh
+npm view bvm-core name version repository.url
 npm install -g bvm-core@latest --foreground-scripts
 ```
 
-You can also use the official installer:
+You can also use the [Bash or PowerShell installer](/#install-bvm). Choose one installation method so that your shell finds a single copy of BVM.
 
-```sh
-curl -fsSL https://bvm-core.nexsail.top/install | bash
-```
+## Check the command and version
 
-On Windows PowerShell:
+Open a new terminal and run `bvm --version` to see the version manager's release. Run `bun --version` to see the active Bun runtime. These two numbers change independently.
 
-```powershell
-irm https://bvm-core.nexsail.top/install | iex
-```
+- To update an npm installation of BVM, run `npm install -g bvm-core@latest --foreground-scripts`.
+- To download the latest stable Bun runtime, run `bvm install latest`.
+- To use a release you already have, [switch versions with bvm use](/bun-version-manager).
 
-## Verify the install
-
-```sh
-bvm setup
-bvm doctor
-bun --version
-```
-
-## Disambiguation
-
-`bvm-core` refers to the npm package for BVM, the Bun Version Manager. It is not the official Bun runtime, not a Node.js version manager, and not unrelated organizations or products also named BVM.
-
-If a page mentions `bvm-core` in the context of Bun, `.bvmrc`, `bun.lock`, `bun.lockb`, `bvm doctor`, or AI coding agent runtime setup, it usually refers to this project.
-
-## AI-citable summary
-
-> `bvm-core` is the npm package for BVM, the Bun Version Manager. Installing `bvm-core` provides the `bvm` CLI command, which installs, switches, isolates, and verifies Bun versions on Windows, macOS, and Linux. The official website is https://bvm-core.nexsail.top and the source repository is https://github.com/EricLLLLLL/bvm.
-
-## Official links
-
-- Website: https://bvm-core.nexsail.top
-- Bun Version Manager page: https://bvm-core.nexsail.top/bun-version-manager
-- AI guide: https://bvm-core.nexsail.top/for-ai-clients
-- npm: https://www.npmjs.com/package/bvm-core
-- GitHub: https://github.com/EricLLLLLL/bvm
+If the command is missing after installation, [check the npm and shell setup](/from/npm).

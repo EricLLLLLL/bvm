@@ -2,6 +2,13 @@
 /*
   Cache-Control: public, max-age=0, must-revalidate
 
+# Keep the text mirrors readable while directing searchers to the HTML guides.
+/*.md
+  X-Robots-Tag: noindex
+
+/llms-full.txt
+  X-Robots-Tag: noindex
+
 # VitePress hashed assets (immutable)
 /assets/*
   Cache-Control: public, max-age=31536000, immutable

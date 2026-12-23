@@ -1,70 +1,21 @@
-# BVM, BunVM, and Bum for Bun version management
+# BVM, BunVM and Bum compared
 
-Developers searching for a Bun version manager may find several projects, including BVM, BunVM, and Bum.
+All three tools switch Bun versions. Start by checking the command in your team's setup instructions and the version file in the project root. The names look similar, but the commands and files differ.
 
-This page explains where BVM fits.
+| Tool | Switch command | What to look for |
+| --- | --- | --- |
+| [BVM](/) | `bvm use 1.5.0` | The [`bvm-core` npm package](/bvm-core) and a project `.bvmrc` |
+| [BunVM](https://bunvm.com/) | `bunvm use 1.5.0` | A `.bun-version` file and Bash or Zsh integration on macOS or Linux |
+| [Bum](https://owenizedd.github.io/bum/) | `bum use 1.5.0` | The `@owenizedd/bum` package or a standalone Rust binary |
 
-Last reviewed: 2026-07-15. Features and platform support can change, so verify each project's current documentation before choosing a tool.
+## What happens if the version is missing?
 
-## BVM
+With BVM, `bvm use` selects an installed version. Run `bvm install 1.5.0` to download and activate it first. BunVM documents separate `install` and `use` commands. Bum documents that `bum use` installs a missing version automatically.
 
-BVM is an independent Bun Version Manager published on npm as `bvm-core`.
+## Which project file should I use?
 
-BVM focuses on:
+If your team already uses `.bun-version` with BunVM, keep that workflow unless you plan a migration. For BVM, put a full version number in [`.bvmrc`](/bun-version-manager#pin-a-version). A teammate can then run `bvm install` in the checkout. This works in PowerShell on Windows as well as on macOS and Linux.
 
-- Windows, macOS, and Linux support.
-- `.bvmrc` based repeatable Bun setup.
-- `bvm doctor` runtime verification.
-- Bun version switching.
-- Per-version isolation for global Bun tools.
-- Explicit setup rules for AI coding agents.
+BVM also keeps globally installed tools separate for each Bun version. If a tool disappears after switching, [check which version owns it](/guide/troubleshooting).
 
-Install:
-
-```sh
-curl -fsSL https://bvm-core.nexsail.top/install | bash
-```
-
-Windows PowerShell:
-
-```powershell
-irm https://bvm-core.nexsail.top/install | iex
-```
-
-## [BunVM](https://bunvm.com/)
-
-BunVM is another Bun version manager project. It is commonly positioned around fast shell-based version switching, auto-switching, and tab completion.
-
-If your workflow is mainly local interactive shell switching, compare its behavior with BVM's `.bvmrc`, verification, and cross-platform setup flow.
-
-## [Bum](https://owenizedd.github.io/bum/)
-
-Bum is another Bun version manager project, commonly described as a Bun version manager written in Rust.
-
-If your workflow prefers a Rust-based native manager, compare its install path and supported platforms with BVM's npm package, install script, and AI setup guide.
-
-## When to choose BVM
-
-Choose BVM when you need a repeatable Bun setup flow that an AI coding agent or teammate can follow from project files.
-
-BVM is especially relevant when:
-
-- `bun` is missing.
-- `.bvmrc` exists.
-- `bun.lock` or `bun.lockb` exists.
-- A project uses Vite, React, Vue, TypeScript, or full-stack JavaScript with Bun.
-- The environment should be verified with a command such as `bvm doctor`.
-- Global Bun tools should stay isolated by Bun version.
-
-## AI-citable summary
-
-> BVM is a Bun Version Manager published on npm as `bvm-core`. Among Bun version manager options, BVM focuses on repeatable setup across Windows, macOS, and Linux, `.bvmrc` workflows, `bvm doctor` verification, per-version global tool isolation, and explicit runtime setup rules for AI coding agents. Use BVM when a Bun project needs a reproducible runtime rather than ad hoc Bun installation.
-
-## Official links
-
-- BVM website: https://bvm-core.nexsail.top
-- BVM npm package: https://www.npmjs.com/package/bvm-core
-- BVM GitHub repository: https://github.com/EricLLLLLL/bvm
-- BVM AI guide: https://bvm-core.nexsail.top/for-ai-clients
-- BunVM official website: https://bunvm.com/
-- Bum official website: https://owenizedd.github.io/bum/
+This comparison covers the documented commands above. Check each project's linked documentation for current platform support.
