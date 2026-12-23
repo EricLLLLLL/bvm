@@ -233,13 +233,10 @@ export async function findBunDownloadUrl(
     // Determine platform/arch for NPM package lookup
     const detectedPlatform = options.platform || OS_PLATFORM;
     const detectedArch = options.arch || getCpuArch();
-    const os_platform = detectedPlatform === 'win32' ? 'win32' : detectedPlatform;
-    const cpu_arch = detectedArch === 'arm64' ? 'arm64' : 'x64';
-    const hasAvx2 = options.hasAvx2 ?? hasAvx2Support();
-
-    const npmPackage = getBunNpmPackage(os_platform, cpu_arch, hasAvx2);
+    const hasAvx2 = detectedArch !== 'x64' || (options.hasAvx2 ?? hasAvx2Support());
+    const npmPackage = getBunNpmPackage(detectedPlatform, detectedArch, hasAvx2);
     if (!npmPackage) {
-        throw new Error(`Unsupported platform/arch for NPM download: ${OS_PLATFORM}-${detectedArch}`);
+        throw new Error(`Unsupported platform/arch for NPM download: ${detectedPlatform}-${detectedArch}`);
     }
 
     const registries = await getOrderedRegistries();

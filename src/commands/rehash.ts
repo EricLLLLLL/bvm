@@ -1,12 +1,14 @@
-import { join, dirname } from 'path';
+import { join } from 'path';
 import { chmod, unlink, lstat, rm } from 'fs/promises';
 import { BVM_SHIMS_DIR, BVM_VERSIONS_DIR, BVM_DIR, BVM_BIN_DIR, OS_PLATFORM } from '../constants';
 import { ensureDir, pathExists, readDir, readTextFile, getActiveVersion } from '../utils';
 import { colors } from '../utils/ui';
 
 import {
-    BVM_BUN_CMD_TEMPLATE,
-    BVM_BUNX_CMD_TEMPLATE
+  BVM_BUN_CMD_TEMPLATE,
+  BVM_BUNX_CMD_TEMPLATE,
+  BVM_SHIM_JS_TEMPLATE,
+  BVM_SHIM_SH_TEMPLATE,
 } from '../templates/init-scripts';
 import { fixWindowsShims } from '../utils/windows-shim-fixer';
 
@@ -40,18 +42,13 @@ export async function rehash(options: { silent?: boolean } = {}) {
   const isWindows = OS_PLATFORM === 'win32';
   const bvmDirWin = BVM_DIR.replace(/\//g, '\\');
 
-  // 1. Sync core logic
-  try {
-      const templateDir = join(dirname(dirname(__dirname)), 'src', 'templates');
-      if (isWindows) {
-          const jsLogic = await Bun.file(join(templateDir, 'win', 'bvm-shim.js')).text();
-          await writeTextIfChanged(join(BVM_BIN_DIR, 'bvm-shim.js'), jsLogic);
-      } else {
-          const shLogic = await Bun.file(join(templateDir, 'unix', 'bvm-shim.sh')).text();
-          const shimShPath = join(BVM_BIN_DIR, 'bvm-shim.sh');
-          if (await writeTextIfChanged(shimShPath, shLogic)) await chmod(shimShPath, 0o755);
-      }
-  } catch (e: any) {}
+  // Installed packages carry the same embedded templates as setup.
+  if (isWindows) {
+    await writeTextIfChanged(join(BVM_BIN_DIR, 'bvm-shim.js'), BVM_SHIM_JS_TEMPLATE);
+  } else {
+    const shimShPath = join(BVM_BIN_DIR, 'bvm-shim.sh');
+    if (await writeTextIfChanged(shimShPath, BVM_SHIM_SH_TEMPLATE)) await chmod(shimShPath, 0o755);
+  }
 
   const executables = new Set<string>(['bun', 'bunx']);
 

@@ -1,9 +1,8 @@
 import { colors } from '../utils/ui';
 import { valid, gt } from '../utils/semver-lite';
-import { isTestMode, BVM_DIR, OS_PLATFORM, BVM_FINGERPRINTS_FILE } from '../constants';
+import { isTestMode, BVM_DIR, OS_PLATFORM, BVM_FINGERPRINTS_FILE, BVM_VERSION } from '../constants';
 import { fetchLatestBvmReleaseInfo } from '../api';
 import { fetchWithTimeout, getFastestRegistry } from '../utils/network-utils';
-import packageJson from '../../package.json';
 import { withSpinner } from '../command-runner';
 import { join } from 'path';
 import { writeTextFile, pathExists, safeSwap, readTextFile } from '../utils';
@@ -12,12 +11,10 @@ import { tmpdir } from 'os';
 import { rm, mkdir } from 'fs/promises';
 import { runCommand } from '../helpers/process';
 
-const CURRENT_VERSION = packageJson.version;
-
 export async function upgradeBvm(): Promise<void> {
   // Check if installed via npm or bun
   const installSource = process.env.BVM_INSTALL_SOURCE;
-  const isPackageInstall = installSource === 'npm' || installSource === 'bun' || __dirname.includes('node_modules');
+  const isPackageInstall = installSource === 'npm' || installSource === 'bun' || Bun.main.split(/[\\/]/).includes('node_modules');
   
   if (isPackageInstall) {
       await withSpinner(`Upgrading BVM via ${installSource || 'package manager'}...`, async (spinner) => {
@@ -44,7 +41,7 @@ export async function upgradeBvm(): Promise<void> {
       async (spinner) => {
         const latest = isTestMode()
           ? {
-              version: process.env.BVM_TEST_LATEST_VERSION?.replace('v', '') || CURRENT_VERSION,
+              version: process.env.BVM_TEST_LATEST_VERSION?.replace('v', '') || BVM_VERSION,
               tarball: 'https://example.com/bvm-test.tgz',
               shasum: 'mock',
               integrity: 'mock'
@@ -60,8 +57,8 @@ export async function upgradeBvm(): Promise<void> {
           throw new Error(`Unrecognized version received: ${latestVersion}`);
         }
 
-        if (!gt(latestVersion, CURRENT_VERSION)) {
-          spinner.succeed(colors.green(`BVM is already up to date (v${CURRENT_VERSION}).`));
+        if (!gt(latestVersion, BVM_VERSION)) {
+          spinner.succeed(colors.green(`BVM is already up to date (v${BVM_VERSION}).`));
           console.log(colors.blue(`You are using the latest version.`));
           return;
         }

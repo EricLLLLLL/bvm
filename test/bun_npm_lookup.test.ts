@@ -22,6 +22,11 @@ describe("getBunNpmPackage", () => {
     expect(getBunNpmPackage("win32", "x64")).toBe("@oven/bun-windows-x64");
   });
 
+  it('uses native Windows ARM64 binaries regardless of AVX2 support', () => {
+    expect(getBunNpmPackage('win32', 'arm64', false)).toBe('@oven/bun-windows-aarch64');
+    expect(getBunNpmPackage('win32', 'ia32')).toBeNull();
+  });
+
   it("should select baseline packages for x64 CPUs without AVX2", () => {
     expect(getBunNpmPackage("darwin", "x64", false)).toBe("@oven/bun-darwin-x64-baseline");
     expect(getBunNpmPackage("linux", "x64", false)).toBe("@oven/bun-linux-x64-baseline");

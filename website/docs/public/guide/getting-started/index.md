@@ -105,6 +105,8 @@ curl -fsSL https://bvm-core.nexsail.top/install | bash
 irm https://bvm-core.nexsail.top/install | iex
 ```
 
+On Windows ARM64, BVM selects the native ARM64 package when downloading Bun. Choose a release with a Windows ARM64 build, such as Bun 1.5.0.
+
 ### Method 3: NPM (Optional)
 ```bash
 npm install -g bvm-core@latest --foreground-scripts
@@ -140,7 +142,7 @@ bvm network test
 To pin a source, set `BVM_REGISTRY` (or the compatibility alias `BVM_DOWNLOAD_MIRROR`). An explicit source is authoritative, so BVM does not silently fall back to public registries:
 
 ```bash
-BVM_REGISTRY=https://registry.npmmirror.com bvm install 1.3.11
+BVM_REGISTRY=https://registry.npmmirror.com bvm install 1.5.0
 ```
 
 These variables control BVM metadata and runtime downloads. The registry in `~/.bunfig.toml` controls later package installation performed by Bun.

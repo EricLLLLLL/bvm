@@ -105,6 +105,8 @@ curl -fsSL https://bvm-core.nexsail.top/install | bash
 irm https://bvm-core.nexsail.top/install | iex
 ```
 
+在 Windows ARM64 上，BVM 下载 Bun 时会选择原生 ARM64 安装包。请指定提供 Windows ARM64 构建的版本，例如 Bun 1.5.0。
+
 ### 方式 3: NPM (可选)
 ```bash
 npm install -g bvm-core@latest --foreground-scripts
@@ -140,7 +142,7 @@ bvm network test
 需要固定源时，设置 `BVM_REGISTRY`，兼容变量为 `BVM_DOWNLOAD_MIRROR`。显式源具有最高优先级，BVM 不会静默切换到公共镜像：
 
 ```bash
-BVM_REGISTRY=https://registry.npmmirror.com bvm install 1.3.11
+BVM_REGISTRY=https://registry.npmmirror.com bvm install 1.5.0
 ```
 
 这两个变量控制 BVM 的元数据和运行时下载；`~/.bunfig.toml` 中的 registry 控制 Bun 后续执行的包安装。

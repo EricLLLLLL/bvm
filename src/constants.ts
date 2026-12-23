@@ -1,7 +1,8 @@
+import { spawnSync } from 'child_process';
 import { homedir } from 'os';
 import { join } from 'path';
 
-import { spawnSync } from 'child_process';
+export { version as BVM_VERSION } from '../package.json';
 
 // Platform detection
 export const OS_PLATFORM = process.platform;
@@ -11,9 +12,16 @@ export function isTestMode(): boolean {
     return process.env.BVM_TEST_MODE === 'true';
 }
 
-function getNativeArch() {
-    const arch = process.arch;
-    if (OS_PLATFORM === 'darwin' && arch === 'x64') {
+export function getNativeArch(
+    platform: string = OS_PLATFORM,
+    arch: string = process.arch,
+    env = process.env,
+) {
+    if (platform === 'win32') {
+        const native = env.PROCESSOR_ARCHITEW6432 || env.PROCESSOR_ARCHITECTURE;
+        if (native?.toUpperCase() === 'ARM64') return 'arm64';
+    }
+    if (platform === 'darwin' && arch === 'x64') {
         try {
             // Check if we are running under Rosetta 2
             const check = spawnSync('sysctl', ['-n', 'sysctl.proc_translated'], { encoding: 'utf-8' });

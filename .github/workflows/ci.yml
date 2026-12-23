@@ -16,11 +16,9 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
 
-      - uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: '1.3.11'
+      - uses: ./.github/actions/setup-bun
 
       - run: bun install --frozen-lockfile
       - name: Install Remotion dependencies
@@ -42,6 +40,10 @@ jobs:
           bun test
           test/windows_shim_fixer.test.ts
           test/bun_cmd_intercept.test.ts
+          test/bun_npm_lookup.test.ts
+          test/bunfig_gen.test.ts
+          test/platform_detection.test.ts
+          test/runtime_version_sync.test.ts
           test/install_integrity_contract.test.ts
           test/release_contract.test.ts
           website/test/install-function.test.ts

@@ -15,16 +15,12 @@ import { fixWindowsShims } from '../utils/windows-shim-fixer';
 import { getFastestRegistry } from '../utils/network-utils';
 import { verifyFileIntegrity } from '../utils/integrity';
 
-/**
- * Generates a bunfig.toml using the LOGICAL current path as an anchor.
- * This is the secret to zero-drift execution on Windows.
- * Also configures cache directory for version isolation.
- */
+/** Stage the config alongside the binary, but always refer to the final runtime. */
 export async function generateBunfig(
     versionPhysicalDir: string,
-    options: { platform?: string; registryUrl?: string } = {},
+    options: { platform?: string; registryUrl?: string; outputDir?: string } = {},
 ) {
-    const bunfigPath = join(versionPhysicalDir, "bunfig.toml");
+    const bunfigPath = join(options.outputDir ?? versionPhysicalDir, 'bunfig.toml');
 
     // We use the PHYSICAL path to anchor Bun's internal logic.
     let globalDir = versionPhysicalDir;
@@ -302,7 +298,7 @@ export async function installBunVersion(targetVersion?: string, _options: { glob
                     if (found !== stagingBunPath) await safeRename(found, stagingBunPath);
                     await chmod(stagingBunPath, 0o755);
                     await ensureDir(join(stagingRuntimeDir, 'install', 'cache'));
-                    await generateBunfig(stagingRuntimeDir);
+                    await generateBunfig(runtimeDir, { outputDir: stagingRuntimeDir });
                     await ensureBunx(stagingBinDir, stagingBunPath);
                     await fixWindowsShims(stagingBinDir);
                     await runCommand([stagingBunPath, '--version'], { stdout: 'ignore', stderr: 'pipe' });

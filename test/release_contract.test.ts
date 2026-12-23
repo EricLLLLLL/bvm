@@ -19,10 +19,31 @@ describe('release safety contract', () => {
     expect(workflow).toContain('run: bun run verify');
     expect(workflow).not.toContain('git tag -f');
     expect(workflow).not.toContain('git push -f');
-    expect(workflow).toContain('oven-sh/setup-bun@v2');
-    expect(workflow).toContain("bun-version: '1.3.11'");
     expect(workflow).toContain('purge.jsdelivr.net/npm/${{ steps.release.outputs.package }}@${{ steps.release.outputs.version }}/dist/index.js');
     expect(workflow).not.toContain('purge.jsdelivr.net/gh/');
+  });
+
+  test('the release checks npm authentication before creating an immutable tag', () => {
+    const workflow = readFileSync(join(root, '.github/workflows/auto-release.yml'), 'utf8');
+    const auth = workflow.indexOf('npm whoami');
+    const tag = workflow.indexOf('git tag -a');
+    expect(auth).toBeGreaterThan(workflow.indexOf('steps.npm.outputs.publish'));
+    expect(tag).toBeGreaterThan(auth);
+    expect(workflow.indexOf('npm publish --access public')).toBeGreaterThan(tag);
+    expect(workflow).toContain('NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}');
+    expect(workflow).not.toContain('> .npmrc');
+  });
+
+  test('CI and release install the exact Bun version from devDependencies', () => {
+    for (const file of ['ci.yml', 'auto-release.yml']) {
+      const workflow = readFileSync(join(root, '.github/workflows', file), 'utf8');
+      expect(workflow).toContain('uses: ./.github/actions/setup-bun');
+      expect(workflow).not.toContain('bun-version:');
+    }
+    const action = readFileSync(join(root, '.github/actions/setup-bun/action.yml'), 'utf8');
+    expect(action).toContain("require('./package.json').devDependencies.bun");
+    expect(action).toContain('oven-sh/setup-bun@v2');
+    expect(action).toContain('bun-version: ${{ steps.version.outputs.bun }}');
   });
 
   test('package exposes one reproducible verification entrypoint', () => {

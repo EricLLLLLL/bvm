@@ -5,6 +5,17 @@ import { join } from 'path';
 import * as constants from '../src/constants';
 
 describe('AVX2 platform detection', () => {
+  test('detects Windows ARM64 even from an emulated process', () => {
+    const postinstall = require('../scripts/postinstall.js');
+    for (const detect of [constants.getNativeArch, postinstall.getNativeArch]) {
+      expect(detect('win32', 'x64', { PROCESSOR_ARCHITEW6432: 'ARM64', PROCESSOR_ARCHITECTURE: 'AMD64' })).toBe('arm64');
+      expect(detect('win32', 'x64', { PROCESSOR_ARCHITECTURE: 'ARM64' })).toBe('arm64');
+      expect(detect('win32', 'x64', { PROCESSOR_ARCHITECTURE: 'AMD64' })).toBe('x64');
+      expect(detect('win32', 'arm64', {})).toBe('arm64');
+      expect(detect('linux', 'x64', { PROCESSOR_ARCHITECTURE: 'ARM64' })).toBe('x64');
+    }
+  });
+
   test('defers native CPU probes until a command needs platform capabilities', () => {
     const source = readFileSync(join(process.cwd(), 'src', 'constants.ts'), 'utf8');
 

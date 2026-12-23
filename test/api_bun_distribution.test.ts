@@ -113,7 +113,17 @@ describe('Bun distribution metadata', () => {
     expect(result?.integrity).toBe(validIntegrity);
   });
 
-  test('requests the baseline npm package when AVX2 is unavailable', async () => {
+  test('rejects unsupported architectures before requesting an x64 package', async () => {
+    global.fetch = vi.fn() as typeof fetch;
+    await expect(findBunDownloadUrl('1.5.0', { platform: 'win32', arch: 'ia32' }))
+      .rejects.toThrow('Unsupported platform/arch for NPM download: win32-ia32');
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  test.each([
+    ['linux', 'x64', '@oven/bun-linux-x64-baseline'],
+    ['win32', 'arm64', '@oven/bun-windows-aarch64'],
+  ])('selects the correct %s %s package without AVX2', async (platform, arch, name) => {
     vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmjs.org');
     let requestedUrl = '';
     global.fetch = vi.fn((url: string | URL | Request) => {
@@ -129,8 +139,8 @@ describe('Bun distribution metadata', () => {
       } as Response);
     }) as typeof fetch;
 
-    await findBunDownloadUrl('1.3.11', { platform: 'linux', arch: 'x64', hasAvx2: false });
+    await findBunDownloadUrl('1.5.0', { platform, arch, hasAvx2: false });
 
-    expect(requestedUrl).toContain('@oven/bun-linux-x64-baseline/1.3.11');
+    expect(requestedUrl).toContain(`${name}/1.5.0`);
   });
 });

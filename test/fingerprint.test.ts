@@ -22,6 +22,11 @@ describe("Fingerprint Script", () => {
 
         // Read updated package.json
         const pkg = JSON.parse(readFileSync(pkgPath, "utf-8"));
+        // Rebuilding after refreshing the manifest must not embed the previous digest.
+        const cli = readFileSync(join(process.cwd(), 'dist', 'index.js'), 'utf8');
+        expect(cli).not.toContain('bvm_artifact_sha256');
+        const projectDir = process.cwd().replaceAll('\\', '/');
+        expect(cli.replaceAll('\\\\', '/').includes(projectDir)).toBe(false);
         
             // Assert SHA-256 artifact manifest structure
             expect(pkg.bvm_artifact_sha256).toBeDefined();

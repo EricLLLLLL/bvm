@@ -8,8 +8,9 @@ export function getBunNpmPackage(platform: string, arch: string, hasAvx2 = true)
     if (arch === "arm64") return "@oven/bun-linux-aarch64";
     if (arch === "x64") return `@oven/bun-linux-x64${baseline}`;
   }
-  if (platform === "win32") {
-    if (arch === "x64") return `@oven/bun-windows-x64${baseline}`;
+  if (platform === 'win32') {
+    if (arch === 'arm64') return '@oven/bun-windows-aarch64';
+    if (arch === 'x64') return `@oven/bun-windows-x64${baseline}`;
   }
   return null;
 }

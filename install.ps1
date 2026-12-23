@@ -125,11 +125,21 @@ function Test-Avx2Support {
         return $false
     }
 }
+
+function Get-BunPackageName {
+    $NativeArch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
+    if ($NativeArch -eq "ARM64") { return "@oven/bun-windows-aarch64" }
+    if ($NativeArch -ne "AMD64") { throw "Unsupported Windows architecture: $NativeArch" }
+
+    $BUN_PACKAGE_SUFFIX = if (Test-Avx2Support) { "" } else { "-baseline" }
+    return "@oven/bun-windows-x64$BUN_PACKAGE_SUFFIX"
+}
+
 $BVM_REGION = Detect-NetworkZone
 $REGISTRIES = @(Get-RegistryCandidates)
 
-$DEFAULT_BVM_VER = "v1.1.43"
-$FALLBACK_BUN_VERSION = "1.3.11"
+$DEFAULT_BVM_VER = "v1.1.44"
+$FALLBACK_BUN_VERSION = "1.5.0"
 $BVM_VER = if ($env:BVM_INSTALL_VERSION) { $env:BVM_INSTALL_VERSION } else { "" }
 if (-not $BVM_VER) {
     $LatestBvm = Get-LatestPackageVersion -Package "bvm-core"
@@ -227,8 +237,7 @@ if ($USE_SYSTEM_AS_RUNTIME) {
             $TMP = $env:BVM_LOCAL_RUNTIME_PATH
         } else {
             Write-Host "Downloading Runtime (bun@$($BUN_VER.TrimStart('v')))..."
-            $BUN_PACKAGE_SUFFIX = if (Test-Avx2Support) { "" } else { "-baseline" }
-            $BUN_PACKAGE = "@oven/bun-windows-x64$BUN_PACKAGE_SUFFIX"
+            $BUN_PACKAGE = Get-BunPackageName
             $BUN_PLAIN_VER = $BUN_VER.TrimStart('v')
             Save-RegistryPackage -Package $BUN_PACKAGE -Version $BUN_PLAIN_VER -Destination $TMP | Out-Null
         }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-import packageJson from '../package.json';
+import { BVM_VERSION } from './constants';
 import { App } from './cli/app';
 import { installBunVersion } from './commands/install';
 import { useBunVersion } from './commands/use';
@@ -28,7 +28,7 @@ import { networkCommand } from './commands/network';
 // --- Main Execution ---
 
 async function main() {
-  const app = new App('bvm', packageJson.version);
+  const app = new App('bvm', BVM_VERSION);
 
   app.command('rehash', 'Regenerate shims for all installed binaries')
     .option('--silent', 'Suppress output')

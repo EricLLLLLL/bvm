@@ -18,7 +18,7 @@ const BVM_SRC_DIR = path.join(BVM_DIR, 'src');
 const BVM_BIN_DIR = path.join(BVM_DIR, 'bin');
 const PKG_ROOT = path.resolve(__dirname, '..');
 const DIST_DIR = path.join(PKG_ROOT, 'dist');
-const FALLBACK_BUN_VERSION = '1.3.11';
+const FALLBACK_BUN_VERSION = '1.5.0';
 
 function log(msg) { console.log(`[bvm] ${msg}`); }
 function error(msg) { console.error(`\x1b[31m[bvm] ERROR: ${msg}\x1b[0m`); }
@@ -125,9 +125,12 @@ function setupBunker(verDir, ver) {
     fs.writeFileSync(path.join(bunkerDir, 'bunfig.toml'), bunfigContent);
 }
 
-function getNativeArch() {
-    const arch = process.arch;
-    if (process.platform === 'darwin' && arch === 'x64') {
+function getNativeArch(platform = process.platform, arch = process.arch, env = process.env) {
+    if (platform === 'win32') {
+        const native = env.PROCESSOR_ARCHITEW6432 || env.PROCESSOR_ARCHITECTURE;
+        if (native?.toUpperCase() === 'ARM64') return 'arm64';
+    }
+    if (platform === 'darwin' && arch === 'x64') {
         try {
             const check = spawnSync('sysctl', ['-n', 'sysctl.proc_translated'], { encoding: 'utf-8' });
             if (check.stdout.trim() === '1') return 'arm64';
@@ -358,6 +361,7 @@ function main() {
 
 module.exports = {
     detectAvx2Support,
+    getNativeArch,
     isUsablePrivateRuntime,
     requireSuccessfulCommand,
     replaceDirectoryLink,

@@ -3,8 +3,8 @@
 set -e
 
 # --- Configuration ---
-DEFAULT_BVM_VERSION="v1.1.43" # Fallback
-FALLBACK_BUN_VERSION="1.3.11"
+DEFAULT_BVM_VERSION="v1.1.44" # Fallback
+FALLBACK_BUN_VERSION="1.5.0"
 BVM_SRC_VERSION="${BVM_INSTALL_VERSION}" # If empty, will resolve dynamically
 
 # --- Colors ---

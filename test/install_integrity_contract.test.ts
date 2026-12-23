@@ -33,6 +33,15 @@ describe('installer integrity contract', () => {
     expect(script).toContain('@oven/bun-windows-x64$BUN_PACKAGE_SUFFIX');
   });
 
+  test('PowerShell selects native Windows ARM64 before probing x64 features', () => {
+    const script = read('install.ps1');
+    expect(script).toContain('$env:PROCESSOR_ARCHITEW6432');
+    expect(script).toContain('$env:PROCESSOR_ARCHITECTURE');
+    expect(script).toContain('@oven/bun-windows-aarch64');
+    expect(script.indexOf('@oven/bun-windows-aarch64')).toBeLessThan(script.indexOf('if (Test-Avx2Support)'));
+    expect(script).toContain('$BUN_PACKAGE = Get-BunPackageName');
+  });
+
   test('npm postinstall verifies integrity before extracting runtime', () => {
     const script = read('scripts/postinstall.js');
     expect(script).toContain('verifyIntegrity');
@@ -46,6 +55,7 @@ describe('installer integrity contract', () => {
     expect(source).toContain('await downloadFileFromCandidates(urls, tmp, spinner, foundVersion, integrity)');
     expect(source).toContain('await verifyFileIntegrity(cachedArchivePath, integrity)');
     expect(source).toContain('const stagingRuntimeDir = `${runtimeDir}.installing-${process.pid}-');
+    expect(source).toContain('await generateBunfig(runtimeDir, { outputDir: stagingRuntimeDir })');
     expect(source).toContain('await replaceRuntimeDirectory(stagingRuntimeDir, runtimeDir)');
     expect(source).toContain('finally { await rm(stagingRuntimeDir, { recursive: true, force: true })');
   });

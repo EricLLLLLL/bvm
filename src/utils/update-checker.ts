@@ -1,9 +1,8 @@
 import { dirname, join } from 'path';
-import { BVM_CACHE_DIR, isTestMode } from '../constants';
+import { BVM_CACHE_DIR, BVM_VERSION, isTestMode } from '../constants';
 import { pathExists, readTextFile, writeTextFile, ensureDir } from '../utils';
 import { fetchLatestBvmReleaseInfo } from '../api';
 import { gt } from './semver-lite';
-import packageJson from '../../package.json';
 import { colors } from './ui';
 
 const UPDATE_CACHE_FILE = 'update-check.json';
@@ -60,15 +59,14 @@ export async function triggerUpdateCheck(options: UpdateCheckOptions = {}): Prom
 export async function getUpdateNotification(): Promise<string | null> {
     if (process.env.CI || isTestMode()) return null;
 
-    const currentVersion = packageJson.version;
     const cachePath = join(BVM_CACHE_DIR, UPDATE_CACHE_FILE);
 
     try {
         if (await pathExists(cachePath)) {
             const content = await readTextFile(cachePath);
             const cache = JSON.parse(content);
-            if (cache.latestVersion && gt(cache.latestVersion, currentVersion)) {
-                return `\n${colors.gray('Update available:')} ${colors.green(`v${cache.latestVersion}`)} ${colors.dim(`(current: v${currentVersion})`)}
+            if (cache.latestVersion && gt(cache.latestVersion, BVM_VERSION)) {
+                return `\n${colors.gray('Update available:')} ${colors.green(`v${cache.latestVersion}`)} ${colors.dim(`(current: v${BVM_VERSION})`)}
 ${colors.gray('Run')} ${colors.cyan('bvm upgrade')} ${colors.gray('to update.')}`;
             }
         }

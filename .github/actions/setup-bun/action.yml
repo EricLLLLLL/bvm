@@ -1,0 +1,11 @@
+name: Set up project Bun
+description: Install the Bun version pinned in package.json
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      run: node -p "'bun=' + require('./package.json').devDependencies.bun" >> "$GITHUB_OUTPUT"
+    - uses: oven-sh/setup-bun@v2
+      with:
+        bun-version: ${{ steps.version.outputs.bun }}
