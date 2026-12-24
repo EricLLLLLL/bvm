@@ -1,9 +1,18 @@
 import { afterEach, describe, expect, test, vi } from 'bun:test';
 
 import { checkBunVersionExists, fetchBunDistTags, findBunDownloadUrl } from '../src/api';
-import * as networkUtils from '../src/utils/network-utils';
+import * as selector from '../src/utils/registry-selector';
 
 const validIntegrity = `sha512-${Buffer.alloc(64, 3).toString('base64')}`;
+
+function rankMirrors(...ids: selector.RegistryId[]) {
+  vi.spyOn(selector, 'selectRegistries').mockResolvedValue({
+    mode: 'automatic',
+    candidates: ids.map(id => selector.REGISTRY_CANDIDATES.find(item => item.id === id)!),
+    health: [],
+    cacheExpiresAt: null,
+  });
+}
 
 describe('Bun distribution metadata', () => {
   const originalFetch = global.fetch;
@@ -16,7 +25,7 @@ describe('Bun distribution metadata', () => {
   });
 
   test('checks exact versions across the ordered public mirrors', async () => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmmirror.com');
+    rankMirrors('npmmirror', 'tencent', 'npmjs');
     const requestedUrls: string[] = [];
     global.fetch = vi.fn((url: string | URL | Request) => {
       requestedUrls.push(String(url));
@@ -28,8 +37,19 @@ describe('Bun distribution metadata', () => {
     expect(requestedUrls[1]).toContain('mirrors.cloud.tencent.com/npm/bun/1.3.11');
   });
 
+  test('keeps the complete health ranking after the first source fails', async () => {
+    rankMirrors('tencent', 'npmjs', 'npmmirror');
+    const seen: string[] = [];
+    global.fetch = vi.fn(async url => {
+      seen.push(new URL(String(url)).hostname);
+      return new Response(null, { status: 503 });
+    }) as typeof fetch;
+    expect(await checkBunVersionExists('1.3.11')).toBe(false);
+    expect(seen).toEqual(['mirrors.cloud.tencent.com', 'registry.npmjs.org', 'registry.npmmirror.com']);
+  });
+
   test('falls back across public mirrors for distribution tags', async () => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmmirror.com');
+    rankMirrors('npmmirror', 'tencent', 'npmjs');
     const requestedUrls: string[] = [];
     global.fetch = vi.fn((url: string | URL | Request) => {
       requestedUrls.push(String(url));
@@ -43,9 +63,6 @@ describe('Bun distribution metadata', () => {
 
   test('does not fall back from an explicit registry', async () => {
     process.env.BVM_REGISTRY = 'https://private.example/';
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockImplementation(async () => {
-      throw new Error('automatic selection must not run');
-    });
     const requestedUrls: string[] = [];
     global.fetch = vi.fn((url: string | URL | Request) => {
       requestedUrls.push(String(url));
@@ -56,8 +73,18 @@ describe('Bun distribution metadata', () => {
     expect(requestedUrls).toEqual(['https://private.example/bun/1.3.11']);
   });
 
+  test('keeps a pinned mirror when metadata advertises a public tarball', async () => {
+    process.env.BVM_REGISTRY = 'https://private.example/npm/';
+    global.fetch = vi.fn(async () => Response.json({
+      dist: { tarball: 'https://registry.npmjs.org/bun.tgz', integrity: validIntegrity },
+    })) as typeof fetch;
+    const info = await findBunDownloadUrl('1.3.11', { platform: 'linux', arch: 'arm64' });
+    expect(info?.urls).toEqual(['https://private.example/npm/@oven/bun-linux-aarch64/-/bun-linux-aarch64-1.3.11.tgz']);
+    expect(info?.url).toBe(info?.urls[0]);
+  });
+
   test('uses registry metadata tarball and SHA-512 integrity', async () => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmjs.org');
+    rankMirrors('npmjs', 'npmmirror', 'tencent');
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({
@@ -78,7 +105,7 @@ describe('Bun distribution metadata', () => {
   });
 
   test('rejects metadata without integrity', async () => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmjs.org');
+    rankMirrors('npmjs', 'npmmirror', 'tencent');
     global.fetch = vi.fn().mockResolvedValue({
       ok: true,
       json: async () => ({ dist: { tarball: 'https://example.com/bun.tgz' } }),
@@ -88,7 +115,7 @@ describe('Bun distribution metadata', () => {
   });
 
   test('falls back to the next registry when metadata lookup fails', async () => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmmirror.com');
+    rankMirrors('npmmirror', 'tencent', 'npmjs');
     const requestedUrls: string[] = [];
     global.fetch = vi.fn((url: string | URL | Request) => {
       requestedUrls.push(String(url));
@@ -124,7 +151,7 @@ describe('Bun distribution metadata', () => {
     ['linux', 'x64', '@oven/bun-linux-x64-baseline'],
     ['win32', 'arm64', '@oven/bun-windows-aarch64'],
   ])('selects the correct %s %s package without AVX2', async (platform, arch, name) => {
-    vi.spyOn(networkUtils, 'getFastestRegistry').mockResolvedValue('https://registry.npmjs.org');
+    rankMirrors('npmjs', 'npmmirror', 'tencent');
     let requestedUrl = '';
     global.fetch = vi.fn((url: string | URL | Request) => {
       requestedUrl = String(url);

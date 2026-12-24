@@ -45,7 +45,10 @@ function requireSuccessfulCommand(result, label) {
 }
 
 function replaceDirectoryLink(target, link, linkType = IS_WINDOWS ? 'junction' : 'dir') {
-    fs.rmSync(link, { recursive: true, force: true });
+    const existing = fs.lstatSync(link, { throwIfNoEntry: false });
+    if (existing?.isSymbolicLink()) fs.unlinkSync(link);
+    else if (existing?.isDirectory()) fs.rmdirSync(link); // Only an empty legacy placeholder is safe.
+    else if (existing) throw new Error(`Refusing to replace a non-link path: ${link}`);
     fs.symlinkSync(target, link, linkType);
 }
 
@@ -54,7 +57,7 @@ function isUsablePrivateRuntime(bvmDir, version) {
     if (!fs.existsSync(bunPath) || !fs.statSync(bunPath).isFile()) return false;
     const result = run(bunPath, ['--version']);
     const versionOutput = result && result.stdout ? String(result.stdout).trim().replace(/^v/, '') : '';
-    return result.status === 0 && /^\d+\.\d+\.\d+/.test(versionOutput);
+    return result.status === 0 && `v${versionOutput}` === version;
 }
 
 function verifyIntegrity(filePath, integrity) {
@@ -69,53 +72,32 @@ function verifyIntegrity(filePath, integrity) {
     }
 }
 
-function findBinary(dir, name) {
-    const files = fs.readdirSync(dir);
-    for (const file of files) {
-        const full = path.join(dir, file);
-        const stat = fs.statSync(full);
-        if (stat.isDirectory()) {
-            const res = findBinary(full, name);
-            if (res) return res;
-        } else if (file === name || (IS_WINDOWS && file === name + '.exe')) {
-            return full;
-        }
-    }
-    return null;
-}
-
-function setupBunker(verDir, ver) {
+function setupBunker(ver) {
     const runtimeRoot = path.join(BVM_DIR, 'runtime');
-    if (!fs.existsSync(runtimeRoot)) fs.mkdirSync(runtimeRoot, { recursive: true });
-    
     const bunkerDir = path.join(runtimeRoot, ver);
-    if (verDir !== bunkerDir && fs.existsSync(verDir)) {
-        if (!fs.existsSync(bunkerDir)) fs.renameSync(verDir, bunkerDir);
-    } else if (!fs.existsSync(bunkerDir)) {
-        fs.mkdirSync(bunkerDir, { recursive: true });
-    }
-
     const currentLink = path.join(runtimeRoot, 'current');
     const userCurrentLink = path.join(BVM_DIR, 'current');
     const versionsDir = path.join(BVM_DIR, 'versions');
     if (!fs.existsSync(versionsDir)) fs.mkdirSync(versionsDir, { recursive: true });
     const versionLink = path.join(versionsDir, ver);
 
-    // 1. Link versions/vX.Y.Z -> runtime/vX.Y.Z (Crucial for bvm ls/use)
-    replaceDirectoryLink(bunkerDir, versionLink);
-
-    // 2. Link current -> versions/vX.Y.Z
-    [currentLink, userCurrentLink].forEach(link => {
-        // Current always points to the registry entry
-        const target = link === currentLink ? bunkerDir : versionLink;
-        replaceDirectoryLink(target, link);
-    });
-    
+    // Reinstalling the package must not reset the user's active version or default.
+    if (!fs.existsSync(versionLink)) replaceDirectoryLink(bunkerDir, versionLink);
+    if (!fs.existsSync(currentLink) || fs.realpathSync(currentLink) !== fs.realpathSync(bunkerDir)) {
+        replaceDirectoryLink(bunkerDir, currentLink);
+    }
     const aliasDir = path.join(BVM_DIR, 'aliases');
-    if (!fs.existsSync(aliasDir)) fs.mkdirSync(aliasDir, { recursive: true });
-    fs.writeFileSync(path.join(aliasDir, 'default'), ver);
+    fs.mkdirSync(aliasDir, { recursive: true });
+    const defaultAlias = path.join(aliasDir, 'default');
+    if (!fs.lstatSync(defaultAlias, { throwIfNoEntry: false })) fs.writeFileSync(defaultAlias, ver);
+    if (!fs.existsSync(userCurrentLink)) {
+        const preferred = fs.readFileSync(defaultAlias, 'utf8').trim();
+        const target = /^v\d+\.\d+\.\d+$/.test(preferred) && fs.existsSync(path.join(versionsDir, preferred))
+            ? path.join(versionsDir, preferred) : versionLink;
+        replaceDirectoryLink(target, userCurrentLink);
+    }
 
-    // 3. Generate bunfig.toml in bunker
+    if (fs.existsSync(path.join(bunkerDir, 'bunfig.toml'))) return;
     const binDir = path.join(bunkerDir, 'bin');
     const bunkerAbs = path.resolve(bunkerDir);
     const binAbs = path.resolve(binDir);
@@ -187,14 +169,16 @@ function getRegistryCandidates() {
     return results;
 }
 
-function downloadAndInstall() {
+function runtimePackageName() {
     const platform = process.platform === 'win32' ? 'windows' : process.platform;
     const arch = getNativeArch() === 'arm64' ? 'aarch64' : 'x64';
-    const pkgName = `@oven/bun-${platform}-${arch}${ (arch === 'x64' && !hasAvx2()) ? '-baseline' : ''}`;
-    
+    return `@oven/bun-${platform}-${arch}${ (arch === 'x64' && !hasAvx2()) ? '-baseline' : ''}`;
+}
+
+function downloadAndInstall() {
+    const pkgName = runtimePackageName();
     const sortedRegs = getRegistryCandidates();
     const versionsToTry = ['latest', FALLBACK_BUN_VERSION];
-    const tempTgz = path.join(os.tmpdir(), `bvm-bun-${Date.now()}.tgz`);
 
     for (const verReq of versionsToTry) {
         log(`\n--- Attempting Bun ${verReq} ---`);
@@ -203,75 +187,101 @@ function downloadAndInstall() {
             log(`Checking ${target} from ${reg.name}...`);
             const infoRes = run('npm', ['info', target, '--json', '--registry', reg.url]);
             if (infoRes.status !== 0 || !infoRes.stdout) continue;
+            const stage = fs.mkdtempSync(path.join(os.tmpdir(), 'bvm-postinstall-'));
             try {
                 const info = JSON.parse(infoRes.stdout);
                 const data = Array.isArray(info) ? info[0] : info;
-                if (!data.dist || !data.dist.tarball || !data.dist.integrity) continue;
-                const url = data.dist.tarball.trim();
-                const version = data.version;
-                log(`Downloading Bun v${version} from ${reg.name}...`);
-                // Use -C - to support resume, and increase timeout to 10 minutes (600s)
-                const dl = run('curl', ['-L', '--fail', '-C', '-', '--connect-timeout', '20', '--max-time', '600', '--retry', '3', '-o', tempTgz, url], { stdio: 'inherit' });
-                if (dl.status === 0) {
-                    try {
-                        verifyIntegrity(tempTgz, data.dist.integrity);
-                    } catch (integrityError) {
-                        error(integrityError.message);
-                        try { fs.unlinkSync(tempTgz); } catch(e) {}
-                        continue;
-                    }
-                    log('Extracting runtime... ');
-                    const extractDir = path.join(os.tmpdir(), `bvm-ext-${Date.now()}`);
-                    fs.mkdirSync(extractDir, { recursive: true });
-                    const ex = run('tar', ['-xzf', tempTgz, '-C', extractDir]);
-                    if (ex.status === 0) {
-                        const foundBin = findBinary(extractDir, IS_WINDOWS ? 'bun.exe' : 'bun');
-                        if (foundBin) {
-                            const verName = 'v' + version.replace(/^v/, '');
-                            const bunkerDir = path.join(BVM_DIR, 'runtime', verName);
-                            const binDir = path.join(bunkerDir, 'bin');
-                            if (!fs.existsSync(binDir)) fs.mkdirSync(binDir, { recursive: true });
-                            fs.copyFileSync(foundBin, path.join(binDir, IS_WINDOWS ? 'bun.exe' : 'bun'));
-                            setupBunker(bunkerDir, verName);
-                            if (isUsablePrivateRuntime(BVM_DIR, verName)) {
-                                log(`🎉 Successfully installed Bun ${verName} via ${reg.name}.`);
-                                try { fs.unlinkSync(tempTgz); } catch(e) {}
-                                return true;
-                            }
-                        }
-                    }
-                } else {
-                    // Cleanup partial file on complete failure of this URL attempt
-                    try { if (fs.existsSync(tempTgz)) fs.unlinkSync(tempTgz); } catch(e) {}
+                if (!data.dist?.tarball || !data.dist.integrity) continue;
+                const verName = 'v' + data.version.replace(/^v/, '');
+                const tempTgz = path.join(stage, 'runtime.tgz');
+                log(`Downloading Bun ${verName} from ${reg.name}...`);
+                const dl = run('curl', ['-L', '--fail', '--connect-timeout', '20', '--max-time', '600',
+                    '--retry', '3', '-o', tempTgz, '--', data.dist.tarball.trim()], { stdio: 'inherit' });
+                if (dl.status !== 0) continue;
+                verifyIntegrity(tempTgz, data.dist.integrity);
+                const ex = run('tar', ['-xzf', tempTgz, '-C', stage, 'package/bin/' + bunName]);
+                if (ex.status !== 0) continue;
+                const foundBin = path.join(stage, 'package', 'bin', bunName);
+                if (fs.lstatSync(foundBin).isFile() && tryRuntime(foundBin, verName)) {
+                    log(`Successfully installed Bun ${verName} via ${reg.name}.`);
+                    return true;
                 }
-            } catch (e) {}
+            } catch (err) {
+                error(err.message);
+            } finally {
+                fs.rmSync(stage, { recursive: true, force: true });
+            }
         }
     }
     return false;
 }
 
-function createWrappers() {
-    const bvmBin = path.join(BVM_BIN_DIR, IS_WINDOWS ? 'bvm.cmd' : 'bvm');
-    const bvmDirWin = BVM_DIR.replace(/\//g, '\\');
-    const entryPath = path.join(PKG_ROOT, 'bin', 'bvm-npm.js');
-    const bvmSrc = path.join(BVM_DIR, 'src', 'index.js');
-    const bunkerBun = path.join(BVM_DIR, 'runtime', 'current', 'bin', IS_WINDOWS ? 'bun.exe' : 'bun');
-    const bunkerBunWin = bunkerBun.replace(/\//g, '\\');
-    const bvmSrcWin = bvmSrc.replace(/\//g, '\\');
-    if (IS_WINDOWS) {
-        const content = `@echo off\r\nset "BVM_DIR=${bvmDirWin}"\r\nif exist "${bunkerBunWin}" (\r\n  "${bunkerBunWin}" "${bvmSrcWin}" %*\r\n) else (\r\n  node "${entryPath}" %*\r\n)`;
-        fs.writeFileSync(bvmBin, content);
-        fs.writeFileSync(path.join(BVM_BIN_DIR, 'bvm'), '# BVM Windows Shim\n');
-    } else {
-        const content = `#!/bin/bash\nexport BVM_DIR="${BVM_DIR}"\nif [ -f "${bunkerBun}" ]; then\n  exec "${bunkerBun}" "${bvmSrc}" "$@"\nelse\n  node "${entryPath}" "$@"\nfi`;
-        fs.writeFileSync(bvmBin, content);
-        fs.chmodSync(bvmBin, 0o755);
+const bunName = IS_WINDOWS ? 'bun.exe' : 'bun';
+const cli = path.join(DIST_DIR, 'index.js');
+
+function tryRuntime(candidate, expectedVersion) {
+    try {
+        const binary = fs.realpathSync(candidate);
+        if (!fs.statSync(binary).isFile()) return false;
+        if (IS_WINDOWS) {
+            if (!binary.toLowerCase().endsWith('.exe')) return false;
+        } else {
+            const fd = fs.openSync(binary, 'r');
+            try {
+                const header = Buffer.alloc(2);
+                fs.readSync(fd, header, 0, 2, 0);
+                if (header.toString() === '#!') return false;
+            } finally {
+                fs.closeSync(fd);
+            }
+        }
+        const probe = run(binary, ['--version']);
+        const version = 'v' + (probe.stdout || '').trim().replace(/^v/, '');
+        if (probe.status !== 0 || !/^v\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$/.test(version)) return false;
+        if (expectedVersion && version !== expectedVersion) return false;
+        const smoke = run(binary, [cli, '--version'], { env: { ...process.env, CI: '1', BVM_DIR } });
+        if (smoke.status !== 0 || smoke.stdout.trim() !== require('../package.json').version) return false;
+
+        const bin = path.join(BVM_DIR, 'runtime', version, 'bin');
+        const destination = path.join(bin, bunName);
+        fs.mkdirSync(bin, { recursive: true });
+        if (!fs.existsSync(destination)) fs.copyFileSync(binary, destination, fs.constants.COPYFILE_EXCL);
+        if (!isUsablePrivateRuntime(BVM_DIR, version)) return false;
+        setupBunker(version);
+        return true;
+    } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+        return false;
     }
+}
+
+function bootstrapRuntime() {
+    // Prefer the existing private host, even when the first bun on PATH is our shim.
+    const host = path.join(BVM_DIR, 'runtime', 'current', 'bin', bunName);
+    if (tryRuntime(host)) return true;
+    const check = run(IS_WINDOWS ? 'where' : 'which', IS_WINDOWS ? ['bun'] : ['-a', 'bun']);
+    for (const candidate of (check.stdout || '').trim().split(/\r?\n/)) {
+        if (candidate && tryRuntime(candidate)) return true;
+    }
+    // The platform package ships a binary without adding a bun command to PATH.
+    let bundled;
+    try {
+        bundled = require.resolve(runtimePackageName() + '/bin/' + bunName);
+    } catch (err) {
+        if (err.code !== 'MODULE_NOT_FOUND') throw err;
+    }
+    return bundled ? tryRuntime(bundled, 'v' + FALLBACK_BUN_VERSION) : false;
+}
+
+function installSource(env) {
+    // A nested npm install can inherit Bun's user agent from the invoking script.
+    if (env.npm_execpath) return /^bun(?:\.exe)?$/i.test(path.basename(env.npm_execpath)) ? 'bun' : 'npm';
+    return env.npm_config_user_agent?.startsWith('bun/') ? 'bun' : 'npm';
 }
 
 function main() {
     log('Starting BVM post-install setup...');
-    if (!fs.existsSync(path.join(DIST_DIR, 'index.js'))) return;
+    if (!fs.existsSync(cli)) return;
     [BVM_SRC_DIR, BVM_BIN_DIR].forEach(d => { if (!fs.existsSync(d)) fs.mkdirSync(d, { recursive: true }); });
     
     // Windows-specific diagnostics
@@ -284,66 +294,16 @@ function main() {
             console.log('\x1b[33m[bvm] After installation, please run: bvm setup\x1b[0m');
         }
     }
-    const assets = [ { src: 'index.js', dest: path.join(BVM_SRC_DIR, 'index.js') }, { src: 'bvm-shim.sh', dest: path.join(BVM_BIN_DIR, 'bvm-shim.sh') }, { src: 'bvm-shim.js', dest: path.join(BVM_BIN_DIR, 'bvm-shim.js') } ];
-    assets.forEach(a => { const srcPath = path.join(DIST_DIR, a.src); if (fs.existsSync(srcPath)) fs.copyFileSync(srcPath, a.dest); });
-
-    function normalizeForCompare(p) {
-        try { return path.resolve(p).replace(/\\/g, '/').toLowerCase(); } catch { return String(p).replace(/\\/g, '/').toLowerCase(); }
-    }
-
-    function isLikelyScript(p) {
-        const lower = p.toLowerCase();
-        if (IS_WINDOWS) {
-            return lower.endsWith('.cmd') || lower.endsWith('.bat') || lower.endsWith('.ps1');
-        }
-        try {
-            const buf = fs.readFileSync(p, { encoding: 'utf-8' });
-            return buf.startsWith('#!');
-        } catch {
-            return false;
-        }
-    }
-
-    let hasValidBun = false;
-    const checkBun = run(IS_WINDOWS ? 'where' : 'which', ['bun']);
-    if (checkBun.status === 0 && checkBun.stdout) {
-        const candidates = checkBun.stdout.trim().split(/\r?\n/).map(p => p.trim()).filter(Boolean);
-        const bvmDirNorm = normalizeForCompare(BVM_DIR) + '/';
-
-        // Prefer a bun binary that is NOT under *this* BVM_DIR (fresh install),
-        // but allow other bun installs (including other .bvm locations) to bootstrap.
-        const binPath = candidates.find((p) => !normalizeForCompare(p).startsWith(bvmDirNorm)) || candidates[0];
-        if (binPath) {
-            log(`System Bun detected at: ${binPath}. Running Smoke Test...`);
-            const verRes = run(binPath, ['--version']);
-            const verRaw = (verRes.stdout || '').trim();
-            if (verRes.status === 0 && verRaw && !verRaw.includes('BVM Error') && /^\d+\.\d+\.\d+/.test(verRaw.replace(/^v/, ''))) {
-                const ver = 'v' + verRaw.replace(/^v/, '');
-                const bunkerDir = path.join(BVM_DIR, 'runtime', ver);
-                if (!fs.existsSync(path.join(bunkerDir, 'bin'))) {
-                    fs.mkdirSync(path.join(bunkerDir, 'bin'), { recursive: true });
-                    // Only copy real executables; avoid copying shims/scripts.
-                    if (!isLikelyScript(binPath)) {
-                        try { fs.copyFileSync(binPath, path.join(bunkerDir, 'bin', IS_WINDOWS ? 'bun.exe' : 'bun')); } catch (e) {}
-                    }
-                }
-                const test = run(binPath, [path.join(BVM_SRC_DIR, 'index.js'), '--version'], { env: { BVM_DIR } });
-                if (test.status === 0) {
-                    setupBunker(bunkerDir, ver);
-                    hasValidBun = isUsablePrivateRuntime(BVM_DIR, ver);
-                }
-            }
-        }
-    }
-    if (!hasValidBun) hasValidBun = downloadAndInstall();
+    const hasValidBun = bootstrapRuntime() || downloadAndInstall();
     if (!hasValidBun) throw new Error('Unable to establish a usable BVM private runtime.');
-    createWrappers();
-    const bvmEntry = path.join(BVM_BIN_DIR, IS_WINDOWS ? 'bvm.cmd' : 'bvm');
-    const baseEnv = Object.assign({}, process.env, { BVM_DIR, BVM_INSTALL_RUNNING: '1' });
-    const setupResult = run(bvmEntry, ['setup', '--silent'], { env: baseEnv });
+    const bvmEntry = path.join(BVM_SRC_DIR, 'index.js');
+    fs.copyFileSync(cli, bvmEntry);
+    const host = path.join(BVM_DIR, 'runtime', 'current', 'bin', bunName);
+    const source = installSource(process.env);
+    const baseEnv = { ...process.env, BVM_DIR, BVM_INSTALL_SOURCE: source, BVM_INSTALL_RUNNING: '1' };
+    const setupResult = run(host, [bvmEntry, 'setup', '--silent'], { env: baseEnv });
     requireSuccessfulCommand(setupResult, 'bvm setup');
-    // Ensure user shims are updated to the latest template logic (critical for Windows isolation).
-    const rehashResult = run(bvmEntry, ['rehash', '--silent'], { env: baseEnv });
+    const rehashResult = run(host, [bvmEntry, 'rehash', '--silent'], { env: baseEnv });
     requireSuccessfulCommand(rehashResult, 'bvm rehash');
     log('🎉 BVM initialized successfully.');
     
@@ -360,6 +320,7 @@ function main() {
 }
 
 module.exports = {
+    installSource,
     detectAvx2Support,
     getNativeArch,
     isUsablePrivateRuntime,

@@ -1,124 +1,65 @@
-import { describe, it, expect, mock, beforeAll, afterAll } from "bun:test";
-import { downloadFileFromCandidates, downloadFileWithProgress } from "../src/commands/install";
-import { rm, exists } from "fs/promises";
-import { join } from "path";
-import { createHash } from "crypto";
+import { createHash } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-describe("Download Robustness", () => {
-    const testDest = join(process.cwd(), "test-download.tmp");
-    const helloIntegrity = `sha512-${createHash('sha512').update('hello').digest('base64')}`;
+import { afterEach, beforeEach, describe, expect, mock, test } from 'bun:test';
 
-    afterAll(async () => {
-        try { await rm(testDest, { force: true }); } catch(e) {}
-    });
+import { downloadVerified } from '../src/core/artifacts/download';
 
-    it("should retry one source once before advancing to the next source", async () => {
-        const attempts: string[] = [];
+describe('verified downloads', () => {
+  const integrity = 'sha512-' + createHash('sha512').update('hello').digest('base64');
+  const originalFetch = global.fetch;
+  let home: string;
+  let file: string;
 
-        await downloadFileFromCandidates(
-            ["https://a.example/file.tgz", "https://b.example/file.tgz"],
-            testDest,
-            null,
-            "v1.0.0",
-            helloIntegrity,
-            {
-                download: async (url) => {
-                    attempts.push(url);
-                    if (url.includes("a.example")) throw new Error("connection reset");
-                },
-                sleep: async () => {},
-            },
-        );
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'bvm-download-'));
+    file = join(home, 'download.tmp');
+  });
 
-        expect(attempts).toEqual([
-            "https://a.example/file.tgz",
-            "https://a.example/file.tgz",
-            "https://b.example/file.tgz",
-        ]);
-    });
+  afterEach(async () => {
+    global.fetch = originalFetch;
+    await rm(home, { recursive: true, force: true });
+  });
 
-    it("should retry on failure and eventually succeed", async () => {
-        let callCount = 0;
-        
-        // Mock global fetch
-        const originalFetch = global.fetch;
-        global.fetch = mock(async (url) => {
-            callCount++;
-            if (callCount < 2) {
-                return { ok: false, status: 500 };
-            }
-            return {
-                ok: true,
-                headers: new Map([["Content-Length", "10"]]),
-                body: {
-                    getReader: () => ({
-                        read: mock()
-                            .mockResolvedValueOnce({ done: false, value: Buffer.from("hello") })
-                            .mockResolvedValueOnce({ done: true })
-                    })
-                }
-            };
-        }) as any;
+  test('retries the first source once and checks the same digest on the fallback', async () => {
+    const attempts: string[] = [];
+    const [first, second] = ['https://a.example/file.tgz', 'https://b.example/file.tgz'];
+    global.fetch = mock(async url => {
+      attempts.push(String(url));
+      return new Response(url === first ? 'incorrect' : 'hello');
+    }) as typeof fetch;
+    await downloadVerified([first, second], file, integrity);
+    expect(attempts).toEqual([first, first, second]);
+    expect(await Bun.file(file).text()).toBe('hello');
+  });
 
-        try {
-            await downloadFileWithProgress("http://example.com", testDest, null, "v1.0.0", helloIntegrity);
-            expect(callCount).toBe(2);
-            expect(await exists(testDest)).toBe(true);
-        } finally {
-            global.fetch = originalFetch;
-        }
-    });
+  test('retries a failed request and reports streaming progress', async () => {
+    let count = 0;
+    global.fetch = mock(async () => ++count === 1
+      ? new Response(null, { status: 500 })
+      : new Response('hello', { headers: { 'Content-Length': '5' } })) as typeof fetch;
+    const progress = mock(() => {});
+    await downloadVerified(['https://a.example'], file, integrity, progress);
+    expect(count).toBe(2);
+    expect(progress).toHaveBeenCalledWith(5, 5);
+    expect(await Bun.file(file).text()).toBe('hello');
+  });
 
-    it("should cleanup partial file on failure", async () => {
-        // Mock fetch to fail during reading
-        const originalFetch = global.fetch;
-        global.fetch = mock(async () => {
-            return {
-                ok: true,
-                headers: new Map(),
-                body: {
-                    getReader: () => ({
-                        read: async () => { throw new Error("Stream error"); }
-                    })
-                }
-            };
-        }) as any;
+  test('removes the partial file on stream failure', async () => {
+    global.fetch = mock(async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error('Stream error')); },
+    }))) as typeof fetch;
+    await expect(downloadVerified(['https://a.example'], file, integrity)).rejects.toThrow('Stream error');
+    expect(await Bun.file(file).exists()).toBe(false);
+  });
 
-        try {
-            await expect(downloadFileWithProgress("http://example.com", testDest, null, "v1.0.0", helloIntegrity))
-                .rejects.toThrow("Stream error");
-            
-            expect(await exists(testDest)).toBe(false);
-        } finally {
-            global.fetch = originalFetch;
-        }
-    });
-
-    it("should reject and cleanup a download with mismatched integrity", async () => {
-        const originalFetch = global.fetch;
-        global.fetch = mock(async () => ({
-            ok: true,
-            headers: new Map([["Content-Length", "8"]]),
-            body: {
-                getReader: () => ({
-                    read: mock()
-                        .mockResolvedValueOnce({ done: false, value: Buffer.from("tampered") })
-                        .mockResolvedValueOnce({ done: true })
-                })
-            }
-        })) as any;
-
-        try {
-            await expect(downloadFileWithProgress(
-                "http://example.com",
-                testDest,
-                null,
-                "v1.0.0",
-                helloIntegrity,
-            )).rejects.toThrow("Integrity check failed");
-            expect(await exists(testDest)).toBe(false);
-        } finally {
-            global.fetch = originalFetch;
-        }
-    });
+  test('removes downloads with a mismatched digest on every mirror', async () => {
+    global.fetch = mock(async () => new Response('tampered')) as typeof fetch;
+    await expect(downloadVerified(['https://a.example', 'https://b.example'], file, integrity))
+      .rejects.toThrow('Integrity check failed');
+    expect(global.fetch).toHaveBeenCalledTimes(4);
+    expect(await Bun.file(file).exists()).toBe(false);
+  });
 });

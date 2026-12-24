@@ -17,7 +17,7 @@ import { defaultBunVersion } from './commands/default';
 import { deactivate } from './commands/deactivate';
 import { displayVersion } from './commands/version';
 import { cacheCommand } from './commands/cache';
-import { configureShell } from './commands/setup';
+import { configureShell, installWrappers } from './commands/setup';
 import { upgradeBvm } from './commands/upgrade';
 import { doctor } from './commands/doctor';
 import { handleConfigCommand } from './commands/config';
@@ -48,11 +48,10 @@ async function main() {
   app.command('ls-remote', 'List all available remote Bun versions')
     .action(async () => { await listRemoteVersions(); });
 
-  app.command('use <version>', 'Switch the active Bun version immediately (all terminals)')
+  app.command('use [version]', 'Switch the active Bun version, using .bvmrc when omitted')
     .option('--fix-path', 'Auto-run setup if shims not active')
     .option('--yes, -y', 'Assume yes for prompts')
     .action(async (args, flags) => {
-      if (!args[0]) throw new Error('Version is required');
       const fixPath = !!(flags as any).fixPath || !!(flags as any)['fix-path'];
       const yes = !!(flags as any).yes || !!(flags as any).y;
       await useBunVersion(args[0], { fixPath, yes });
@@ -109,7 +108,11 @@ async function main() {
 
   app.command('setup', 'Configure shell environment automatically')
     .option('--silent, -s', 'Suppress output')
-    .action(async (_args, flags) => { await configureShell(!(flags.silent || flags.s)); });
+    .option('--wrappers-only', 'Generate launchers without modifying shell or system settings')
+    .action(async (args, flags) => {
+      if (flags['wrappers-only']) return installWrappers(args[0]);
+      await configureShell(!(flags.silent || flags.s));
+    });
 
   app.command('upgrade', 'Upgrade bvm to the latest version', { aliases: ['self-update'] })
     .action(async () => { await upgradeBvm(); });

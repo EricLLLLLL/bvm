@@ -63,7 +63,7 @@ describe("BVM E2E: Shell Configuration", () => {
         expect(result.exitCode).toBe(0);
 
         const content = readFileSync(fishConfigPath, "utf-8");
-        expect(content).toContain("set -Ux BVM_DIR");
+        expect(content).toContain("set -gx BVM_DIR");
         expect(content).toContain("# >>> bvm initialize >>>");
     }, 60000);
 

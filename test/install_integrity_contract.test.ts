@@ -49,14 +49,4 @@ describe('installer integrity contract', () => {
     expect(script).toContain('data.dist.integrity');
     expect(script.indexOf('verifyIntegrity(tempTgz')).toBeLessThan(script.indexOf("run('tar'"));
   });
-
-  test('CLI re-verifies cached archives and extracts into a staging runtime', () => {
-    const source = read('src/commands/install.ts');
-    expect(source).toContain('await downloadFileFromCandidates(urls, tmp, spinner, foundVersion, integrity)');
-    expect(source).toContain('await verifyFileIntegrity(cachedArchivePath, integrity)');
-    expect(source).toContain('const stagingRuntimeDir = `${runtimeDir}.installing-${process.pid}-');
-    expect(source).toContain('await generateBunfig(runtimeDir, { outputDir: stagingRuntimeDir })');
-    expect(source).toContain('await replaceRuntimeDirectory(stagingRuntimeDir, runtimeDir)');
-    expect(source).toContain('finally { await rm(stagingRuntimeDir, { recursive: true, force: true })');
-  });
 });

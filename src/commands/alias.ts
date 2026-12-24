@@ -1,9 +1,9 @@
 import { colors } from '../utils/ui';
 import { join } from 'path';
-import { BVM_ALIAS_DIR, BVM_VERSIONS_DIR } from '../constants';
+import { getBvmPaths } from '../constants';
 import { ensureDir, pathExists, writeTextFile } from '../utils';
 import { resolveAliasPath } from '../utils/alias-name';
-import { resolveLocalVersion } from './version';
+import { resolveLocalVersion } from '../core/version';
 import { withSpinner } from '../command-runner';
 
 /**
@@ -13,6 +13,7 @@ import { withSpinner } from '../command-runner';
  * @param options Configuration options
  */
 export async function createAlias(aliasName: string, targetVersion: string, options: { silent?: boolean } = {}): Promise<void> {
+  const { BVM_ALIAS_DIR, BVM_VERSIONS_DIR } = getBvmPaths();
   const aliasFilePath = resolveAliasPath(BVM_ALIAS_DIR, aliasName);
   const runLogic = async (spinner?: any) => {
       // Resolve the target version to a concrete installed version

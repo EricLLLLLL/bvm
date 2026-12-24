@@ -1,7 +1,7 @@
-import { homedir } from 'os';
 import { dirname, join } from 'path';
 import { mkdir, readFile, rename, rm, writeFile } from 'fs/promises';
 
+import { getBvmPaths } from '../constants';
 import { fetchWithTimeout } from './http';
 
 export type RegistryId = 'npmmirror' | 'tencent' | 'npmjs' | 'custom';
@@ -60,12 +60,6 @@ export const REGISTRY_CANDIDATES: RegistryCandidate[] = [
   { id: 'tencent', url: 'https://mirrors.cloud.tencent.com/npm', priority: 1 },
   { id: 'npmjs', url: 'https://registry.npmjs.org', priority: 2 },
 ];
-
-const DEFAULT_CACHE_FILE = join(
-  process.env.BVM_DIR || join(process.env.HOME || homedir(), '.bvm'),
-  'cache',
-  'registry-cache.json',
-);
 
 function normalizeRegistryUrl(value: string): string {
   const normalized = value.trim().replace(/\/+$/, '');
@@ -199,12 +193,14 @@ export async function testRegistries(
   return Promise.all(candidates.map(probe));
 }
 
+export function explicitRegistry(): string | undefined {
+  return process.env.BVM_REGISTRY || process.env.BVM_DOWNLOAD_MIRROR || undefined;
+}
+
 export async function selectRegistries(
   options: SelectRegistriesOptions = {},
 ): Promise<RegistrySelection> {
-  const explicitValue = options.explicitRegistry
-    ?? process.env.BVM_REGISTRY
-    ?? process.env.BVM_DOWNLOAD_MIRROR;
+  const explicitValue = options.explicitRegistry ?? explicitRegistry();
   if (explicitValue) {
     const candidate: RegistryCandidate = {
       id: 'custom',
@@ -223,7 +219,7 @@ export async function selectRegistries(
   }
 
   const now = options.now || Date.now;
-  const cacheFile = options.cacheFile || DEFAULT_CACHE_FILE;
+  const cacheFile = options.cacheFile || join(getBvmPaths().BVM_CACHE_DIR, 'registry-cache.json');
   const cache = await loadCache(cacheFile);
   const catalog = orderedCatalog();
   const cacheIsFresh = cache && now() - cache.updatedAt < REGISTRY_CACHE_TTL;

@@ -109,7 +109,7 @@ These variables control BVM metadata and runtime downloads. The registry in `~/.
 *   `bvm network`: Show the cached public-mirror order and health.
 *   `bvm network test`: Test every active mirror and refresh the health cache.
 *   `bvm uninstall 1.1.0`: Remove a specific version.
-*   `bvm upgrade`: Upgrade BVM itself to the latest version.
+*   `bvm upgrade` updates BVM. Standalone installations verify the package and stage the CLI and launchers before replacing files. A replacement error triggers rollback. Shell profiles, PATH and version links are left alone. Run `bvm setup` to refresh shell integration. Package manager installations use npm or Bun for upgrades.
 
 ### Running Commands
 
@@ -128,11 +128,13 @@ bvm use prod
 
 ### Configuration (.bvmrc)
 
-BVM supports automatic version switching via `.bvmrc` files. Create a file named `.bvmrc` in your project root:
+Pin a full Bun version in the first line of `.bvmrc` at the project root.
 
 ```bash
 echo "1.1.0" > .bvmrc
 ```
+
+From the project or a subdirectory, run `bvm install` to install the pin or `bvm use` to switch to it if already installed. Both commands search upward for the nearest `.bvmrc` with a nonempty first line. For `bun` and `bunx`, a session override takes priority over the project pin, followed by `current` and the default alias.
 
 ---
 

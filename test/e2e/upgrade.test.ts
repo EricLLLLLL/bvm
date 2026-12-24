@@ -1,106 +1,143 @@
-import { describe, it, expect, beforeAll, afterAll } from 'bun:test';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import { mkdir, rm, writeFile, chmod } from 'fs/promises';
-import { spawn } from 'bun';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-describe('BVM Upgrade E2E', () => {
-  const testDir = join(tmpdir(), `bvm-upgrade-e2e-${Date.now()}`);
-  const sandboxHome = join(testDir, 'home');
-  const bvmDir = join(sandboxHome, '.bvm');
-  const serverPort = 9999;
-  const mockCdnUrl = `http://localhost:${serverPort}/gh/EricLLLLLL/bvm`;
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-  let server: any;
+import { version } from '../../package.json';
 
-  beforeAll(async () => {
-    await mkdir(sandboxHome, { recursive: true });
-    
-    server = Bun.serve({
-      port: serverPort,
-      async fetch(req) {
+const shimName = process.platform === 'win32' ? 'bvm-shim.js' : 'bvm-shim.sh';
+const newShim = readFileSync(join('dist', shimName), 'utf8');
+const newCli = `
+  if (process.argv[2] === '--version') {
+    console.log('9.9.9');
+    process.exit(0);
+  }
+  if (process.argv[2] === 'setup' && process.env.FAIL_SETUP) process.exit(1);
+` + readFileSync('dist/index.js', 'utf8').replace(/^#![^\n]*\n/, '');
+
+describe('standalone upgrade via local registry', () => {
+  let home: string;
+  let root: string;
+  let cli: string;
+  let shim: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'bvm-upgrade-'));
+    root = join(home, '.bvm');
+    cli = join(root, 'src', 'index.js');
+    shim = join(root, 'bin', shimName);
+    await mkdir(join(root, 'src'), { recursive: true });
+    await mkdir(join(root, 'bin'), { recursive: true });
+    await writeFile(cli, 'old CLI');
+    await writeFile(shim, 'old shim');
+  });
+
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true });
+  });
+
+  async function upgrade(options: { missing?: string; tamper?: boolean; failSetup?: boolean; latest?: string } = {}) {
+    const dist = join(home, 'package', 'dist');
+    await mkdir(dist, { recursive: true });
+    if (options.missing !== 'index.js') await writeFile(join(dist, 'index.js'), newCli);
+    if (options.missing !== shimName) await writeFile(join(dist, shimName), newShim);
+    const archive = execFileSync('tar', ['-czf', '-', '-C', home, 'package']);
+    const digest = createHash('sha512').update(options.tamper ? 'other' : archive).digest('base64');
+    const latest = options.latest ?? '9.9.9';
+    const requests: string[] = [];
+    const server = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch(req) {
         const url = new URL(req.url);
-        if (url.pathname.includes('/package.json')) {
-          return Response.json({
-            version: '9.9.9',
-            bvm_fingerprints: {
-              cli: 'cli-new-md5',
-              shim_win: 'shim-win-md5',
-              shim_unix: 'shim-unix-md5'
-            }
-          });
+        requests.push(url.pathname);
+        if (url.pathname === '/-/package/bvm-core/dist-tags') return Response.json({ latest });
+        if (url.pathname === '/bvm-core/' + latest) {
+          return Response.json({ dist: { tarball: url.origin + '/update.tgz', integrity: 'sha512-' + digest } });
         }
-        if (url.pathname.includes('/dist/')) {
-          const content = `// Mock content for ${url.pathname}\nconsole.log("Upgraded!");`;
-          return new Response(content, {
-              headers: { 'Content-Length': content.length.toString() }
-          });
-        }
-        return new Response('Not Found', { status: 404 });
+        if (url.pathname === '/update.tgz') return new Response(archive);
+        return new Response(null, { status: 404 });
       },
     });
+
+    try {
+      const proc = Bun.spawn([process.execPath, join(process.cwd(), 'src/index.ts'), 'upgrade'], {
+        env: {
+          ...process.env, HOME: home, USERPROFILE: home, BVM_DIR: root,
+          BVM_REGISTRY: server.url.origin, BVM_INSTALL_SOURCE: '', BVM_TEST_MODE: '',
+          FAIL_SETUP: options.failSetup ? '1' : '', NO_COLOR: '1', SHELL: '/bin/zsh',
+        },
+        stdout: 'pipe', stderr: 'pipe',
+      });
+      const [code, out, err] = await Promise.all([
+        proc.exited, new Response(proc.stdout).text(), new Response(proc.stderr).text(),
+      ]);
+      expect((await readdir(root)).filter(name => name.startsWith('.upgrade-'))).toEqual([]);
+      return { code, output: out + err, requests };
+    } finally {
+      server.stop(true);
+    }
+  }
+
+  async function expectUnchanged() {
+    expect(await readFile(cli, 'utf8')).toBe('old CLI');
+    expect(await readFile(shim, 'utf8')).toBe('old shim');
+  }
+
+  test('upgrades all managed launchers without changing user configuration or active versions', async () => {
+    const profile = join(home, '.zshrc');
+    await writeFile(profile, '# keep my profile\n');
+    await mkdir(join(root, 'versions', 'v1.0.0'), { recursive: true });
+    await mkdir(join(root, 'aliases'));
+    await writeFile(join(root, 'aliases', 'default'), 'v1.0.0');
+    const result = await upgrade();
+    expect(result.code).toBe(0);
+    expect(result.output).toContain('BVM updated to v9.9.9 successfully');
+    expect(await readFile(cli, 'utf8')).toBe(newCli);
+    expect(await readFile(shim, 'utf8')).toBe(newShim);
+    if (process.platform !== 'win32') expect((await stat(shim)).mode & 0o111).toBe(0o111);
+    expect(await readFile(profile, 'utf8')).toBe('# keep my profile\n');
+    expect(await readdir(root)).not.toContain('current');
+    const win = process.platform === 'win32';
+    for (const path of [
+      join(root, 'bin', win ? 'bvm.cmd' : 'bvm'),
+      join(root, 'shims', win ? 'bun.cmd' : 'bun'),
+      join(root, 'shims', win ? 'bunx.cmd' : 'bunx'),
+    ]) {
+      const contents = await readFile(path, 'utf8');
+      expect(contents).toContain(root);
+      expect(contents).not.toContain('.upgrade-');
+    }
   });
 
-  afterAll(async () => {
-    server.stop();
-    await rm(testDir, { recursive: true, force: true });
+  test('rejects a valid archive with the wrong digest before extraction', async () => {
+    const result = await upgrade({ tamper: true });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Integrity check failed');
+    await expectUnchanged();
   });
 
-  const runBvmAsync = async (args: string[]) => {
-    const proc = spawn({
-      cmd: [process.execPath, 'run', join(process.cwd(), 'src/index.ts'), ...args],
-      env: {
-        ...process.env,
-        HOME: sandboxHome,
-        USERPROFILE: sandboxHome,
-        BVM_DIR: bvmDir,
-        BVM_CDN_URL: mockCdnUrl,
-        BVM_TEST_MODE: 'true',
-        BVM_TEST_LATEST_VERSION: 'v9.9.9',
-        BVM_TEST_REAL_UPGRADE: 'true',
-        NO_COLOR: '1'
-      },
-      stdout: 'pipe',
-      stderr: 'pipe'
-    });
-
-    const stdout = await new Response(proc.stdout).text();
-    const stderr = await new Response(proc.stderr).text();
-    const exitCode = await proc.exited;
-
-    return { exitCode, stdout, stderr };
-  };
-
-  it('should perform a full smart upgrade', async () => {
-    await mkdir(join(bvmDir, 'src'), { recursive: true });
-    await writeFile(join(bvmDir, 'src', 'index.js'), '// old code');
-
-    const { exitCode, stdout } = await runBvmAsync(['upgrade']);
-    expect(exitCode).toBe(0);
-    expect(stdout).toContain('BVM updated to v9.9.9 successfully');
-
-    const newCode = await Bun.file(join(bvmDir, 'src', 'index.js')).text();
-    expect(newCode).toContain('// new cli');
+  test.each(['index.js', shimName])('rejects packages missing %s', async missing => {
+    const result = await upgrade({ missing });
+    expect(result.code).toBe(1);
+    await expectUnchanged();
   });
 
-  it('should skip update if version matches', async () => {
-      // Setup: Current version matches target
-      const pkgPath = join(bvmDir, 'src', 'package.json'); // BVM reads package.json from ../package.json relative to src/index.ts?
-      // Wait, BVM reads package.json via import. In E2E, it uses the compiled/runtime package.json.
-      // Simulating "already up to date" is tricky because we control BVM_TEST_LATEST_VERSION env var.
-      
-      // If we run upgrade again, and our mock says current version is same as target...
-      // But in E2E, the `package.json` version is fixed at build time/runtime time.
-      // Let's assume runBvmAsync sets BVM_TEST_LATEST_VERSION to v9.9.9.
-      // If the installed version is v9.9.9, it should skip.
-      
-      // Let's just verify that running it again works and updates files again (since Tarball strategy might force update if we want re-install)
-      // OR, properly mock the "Already up to date" scenario by setting BVM_TEST_LATEST_VERSION to the current version.
-      // The current version in tests comes from project's package.json.
-      
-      // Let's just remove the fingerprint test and add a idempotency check
-      const { exitCode, stdout } = await runBvmAsync(['upgrade']);
-      expect(exitCode).toBe(0);
-      expect(stdout).toContain('BVM updated to v9.9.9 successfully');
+  test('does not replace live files if generating launchers fails', async () => {
+    const result = await upgrade({ failSetup: true });
+    expect(result.code).toBe(1);
+    expect(result.output).toContain('Command failed');
+    await expectUnchanged();
+  });
+
+  test('does not download an already installed version', async () => {
+    const result = await upgrade({ latest: version });
+    expect(result.code).toBe(0);
+    expect(result.requests).not.toContain('/update.tgz');
+    await expectUnchanged();
   });
 });

@@ -1,54 +1,17 @@
-import { colors } from '../utils/ui';
-import { join } from 'path';
-import { BVM_VERSIONS_DIR, EXECUTABLE_NAME } from '../constants';
-import { pathExists, normalizeVersion } from '../utils';
-import { resolveLocalVersion } from './version';
 import { withSpinner } from '../command-runner';
+import { resolveInstalledRuntime } from '../core/runtime';
 import { runCommand } from '../helpers/process';
 
-/**
- * Runs a command using a specific Bun version.
- * @param targetVersion The Bun version to use.
- * @param args Additional arguments to pass to the bun command.
- */
 export async function runWithBunVersion(targetVersion: string, args: string[]): Promise<void> {
   await withSpinner(
     `Preparing to run with Bun ${targetVersion}...`,
-    async (spinner) => {
-    // Resolve alias or 'latest' or 'current'
-    let resolvedVersion = await resolveLocalVersion(targetVersion);
-    
-    // If resolveLocalVersion returns null, it might be that the version is not installed
-    // OR it is a specific version string like '1.2.3' that resolveLocalVersion only matches if installed.
-    // So if null, we assume the user meant a specific version and we normalize it to check existence.
-    if (!resolvedVersion) {
-        resolvedVersion = normalizeVersion(targetVersion);
-    }
-
-    const installPath = join(BVM_VERSIONS_DIR, resolvedVersion);
-    const installBinPath = join(installPath, 'bin');
-    const bunExecutablePath = join(installBinPath, EXECUTABLE_NAME);
-
-    // 1. Check if the version is installed locally
-      if (!(await pathExists(bunExecutablePath))) {
-        spinner.fail(colors.red(`Bun ${targetVersion} (resolved: ${resolvedVersion}) is not installed.`));
-      console.log(colors.yellow(`You can install it using: bvm install ${targetVersion}`));
-      return;
-    }
-
-    spinner.stop();
-    // console.log(colors.dim(`Executing 'bun ${args.join(' ')}' with Bun ${resolvedVersion}...`)); // Optional: verify if we want this noise
-
-    try {
-      await runCommand([bunExecutablePath, ...args], {
-        cwd: process.cwd(),
-        prependPath: installBinPath,
+    async spinner => {
+      const { runtime, bin, executable } = await resolveInstalledRuntime(targetVersion);
+      spinner.stop();
+      await runCommand([executable, ...args], {
+        prependPath: bin,
+        env: { BUN_INSTALL: runtime },
       });
-      process.exit(0);
-    } catch (error: any) {
-      console.error(error.message);
-      process.exit(1);
-    }
     },
     { failMessage: `Failed to run command with Bun ${targetVersion}` },
   );

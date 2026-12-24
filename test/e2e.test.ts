@@ -1,95 +1,58 @@
-import { join, dirname } from "path";
-import { rmSync, mkdirSync, existsSync, statSync, readFileSync, cpSync } from "fs";
-import { expect, test, describe } from "bun:test";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-const SANDBOX_DIR = join(process.cwd(), ".sandbox-e2e");
-const SANDBOX_HOME = join(SANDBOX_DIR, "home");
-const BVM_DIR = join(SANDBOX_HOME, ".bvm");
-const BVM_BIN = join(BVM_DIR, "bin", "bvm");
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-async function runInSandbox(command: string, env: Record<string, string> = {}) {
-    const proc = Bun.spawn({
-        cmd: ["bash", "-c", command],
-        cwd: SANDBOX_DIR,
-        env: {
-            ...process.env,
-            HOME: SANDBOX_HOME,
-            ...env
-        },
-        stdout: "pipe",
-        stderr: "pipe",
+import { version } from '../package.json';
+
+describe('built installer assets', () => {
+  let home: string;
+  let root: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'bvm-built-'));
+    root = join(home, '.bvm');
+  });
+
+  afterEach(async () => {
+    await rm(home, { recursive: true, force: true });
+  });
+
+  function run(...cmd: string[]) {
+    return Bun.spawnSync(cmd, {
+      env: {
+        ...process.env, HOME: home, BVM_DIR: root, BVM_TEST_MODE: 'true', BVM_INSTALL_SOURCE: '',
+        BVM_REGION: 'global', SHELL: '/bin/bash', PATH: join(process.cwd(), 'node_modules/.bin') + ':' + process.env.PATH,
+      },
     });
+  }
 
-    const stdout = await new Response(proc.stdout).text();
-    const stderr = await new Response(proc.stderr).text();
-    await proc.exited;
+  test('installs the current build and runs upgrade through the private host', async () => {
+    expect(run('bash', 'install.sh', '--local').exitCode).toBe(0);
+    const bvm = join(root, 'bin', 'bvm');
+    expect(run(bvm, '--version').stdout.toString().trim()).toBe(version);
+    const result = run(bvm, 'upgrade');
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout.toString()).toContain('already up to date');
+    expect(await readFile(join(root, 'bin', 'bvm-shim.sh'), 'utf8'))
+      .toBe(await readFile('dist/bvm-shim.sh', 'utf8'));
+  });
 
-    if (proc.exitCode !== 0) {
-        console.error("E2E Command Failed:", command);
-        console.error("STDOUT:", stdout);
-        console.error("STDERR:", stderr);
-    }
-    
-    return { stdout, stderr, exitCode: proc.exitCode };
-}
+  test('a populated current directory survives an attempted install', async () => {
+    const dir = join(root, 'current');
+    await mkdir(dir, { recursive: true });
+    await writeFile(join(dir, 'keep'), 'existing data');
+    expect(run('bash', 'install.sh', '--local').exitCode).not.toBe(0);
+    expect(await readFile(join(dir, 'keep'), 'utf8')).toBe('existing data');
+  });
 
-describe("E2E Verification Suite", () => {
-    // Setup and Teardown
-    test("setup", () => {
-        if (existsSync(SANDBOX_DIR)) {
-            rmSync(SANDBOX_DIR, { recursive: true, force: true });
-        }
-        mkdirSync(SANDBOX_HOME, { recursive: true });
-    });
-
-    // Phase 1 Tests
-    test.skip("should install bvm itself using install.sh", async () => {
-        // ...
-    }, 60000); 
-
-    test.skip("should upgrade bvm itself", async () => {
-        const bvmSrcFile = join(BVM_DIR, "src", "index.js");
-        const initialStat = statSync(bvmSrcFile);
-        
-        // Wait a bit to ensure modification time is different
-        await new Promise(res => setTimeout(res, 10));
-
-        const installScriptPath = join(process.cwd(), "install.sh");
-
-        const { exitCode } = await runInSandbox(`${BVM_BIN} upgrade`, {
-            BVM_TEST_MODE: "true",
-            BVM_TEST_LATEST_VERSION: "v99.99.99",
-            BVM_TEST_REAL_UPGRADE: "true",
-            BVM_INSTALL_SCRIPT_URL: `file://${installScriptPath}`
-        });
-        expect(exitCode).toBe(0);
-
-        const finalStat = statSync(bvmSrcFile);
-        expect(finalStat.mtimeMs).toBeGreaterThan(initialStat.mtimeMs);
-    });
-
-    // Phase 4: Static Analysis for PowerShell Parity
-    test("install.ps1 should be logically equivalent to install.sh", () => {
-        const shContent = readFileSync(join(process.cwd(), "install.sh"), "utf-8");
-        const psContent = readFileSync(join(process.cwd(), "install.ps1"), "utf-8");
-
-        // 1. Check for tar extraction OR native fallback
-        const hasTar = psContent.includes("tar -xf") || psContent.includes("tar -xzf");
-        const hasPolyfill = psContent.includes("Expand-Tgz");
-        expect(hasTar || hasPolyfill).toBe(true);
-
-        // 3. Check for .tgz file extension
-        expect(psContent).toContain(".tgz");
-
-        // 4. Check for NPM package name construction (basic check)
-        expect(psContent).toContain("@oven/bun-windows-x64");
-    });
-
-
-    // Teardown
-    test("teardown", () => {
-        if (existsSync(SANDBOX_DIR)) {
-            rmSync(SANDBOX_DIR, { recursive: true, force: true });
-        }
-    });
+  test('PowerShell uses junctions and npm tarballs without recursively deleting link destinations', async () => {
+    const ps = await readFile('install.ps1', 'utf8');
+    expect(ps).toContain('tar -xf');
+    expect(ps).toContain('.tgz');
+    expect(ps).toContain('@oven/bun-windows-x64');
+    expect(ps).toContain('New-Item -ItemType Junction');
+    expect(ps).not.toMatch(/Remove-Item -Recurse -Force \$[A-Z_]+_LINK/);
+  });
 });

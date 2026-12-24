@@ -24,8 +24,9 @@ describeOnWindows('BVM E2E: install.ps1 (via pwsh)', () => {
         'pwsh', 
         '-NoProfile', 
         '-Command', 
-        `\$env:BVM_DIR='${sandboxBvmDir}'; ./install.ps1`
+        './install.ps1 -Local'
       ],
+      env: { ...process.env, BVM_DIR: sandboxBvmDir, BVM_REGION: 'global', BVM_INSTALL_VERSION: 'v-local' },
       stdout: 'pipe',
       stderr: 'pipe'
     });

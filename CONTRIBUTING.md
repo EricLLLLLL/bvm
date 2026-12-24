@@ -81,20 +81,9 @@ Go to the GitHub repository and open a Pull Request against the `main` branch.
 
 ## Release Process (Maintainers Only)
 
-bvm uses a fully automated release pipeline powered by GitHub Actions.
+1. From a clean checkout with dependencies installed, run `bun run release patch` (or `minor` or `major`). The script prepares the version, installers, documentation and fingerprints for review. Skip the version bump if those changes are already included.
+2. Run `bun run verify` and `bun run test:e2e`. On Linux or macOS, run `bun run test:e2e:npm` to build and install a temporary package offline. To check an existing archive, append its path to the command.
+3. Review the prepared changes through the normal pull request process. A push to `main` starts the production workflow. GitHub Actions owns the release tag.
+4. After the Ubuntu, macOS and Windows checks pass, the workflow checks for an unpublished npm version and authenticates with the repository's `NPM_TOKEN`. It builds and verifies the npm archive, creates an immutable tag, publishes the tested archive and attaches it with its SHA-256 checksum to GitHub Releases.
 
-1.  **Version Bump**:
-    Update the `version` field in `package.json`.
-
-2.  **Tag & Push**:
-    ```bash
-    git tag v1.2.1
-    git push origin v1.2.1
-    ```
-
-3.  **CI Automation**:
-    The workflow will automatically build, minify, sync runtime versions, and publish to GitHub Releases.
-
----
-
-**Happy Coding!**
+An existing npm version skips publication. A registry error stops the workflow. Before retrying a failed release, check the npm version and the commit associated with any existing tag.

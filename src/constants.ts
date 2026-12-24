@@ -88,20 +88,22 @@ export function getBvmDir() {
     return join(HOME, '.bvm');
 }
 
-export const BVM_DIR = getBvmDir();
-export const BVM_SRC_DIR = join(BVM_DIR, 'src');
-export const BVM_VERSIONS_DIR = join(BVM_DIR, 'versions');
-export const BVM_RUNTIME_DIR = join(BVM_DIR, 'runtime');
-export const BVM_BIN_DIR = join(BVM_DIR, 'bin');
-export const BVM_SHIMS_DIR = join(BVM_DIR, 'shims');
-export const BVM_CURRENT_DIR = join(BVM_DIR, 'current');
-export const BVM_ALIAS_DIR = join(BVM_DIR, 'aliases');
-export const BVM_CACHE_DIR = join(BVM_DIR, 'cache');
-export const BVM_FINGERPRINTS_FILE = join(BVM_DIR, 'fingerprints.json');
+/** Resolve the complete set together, including for callers changing BVM_DIR between commands. */
+export function getBvmPaths() {
+  const root = getBvmDir();
+  return {
+    BVM_DIR: root,
+    BVM_VERSIONS_DIR: join(root, 'versions'),
+    BVM_RUNTIME_DIR: join(root, 'runtime'),
+    BVM_BIN_DIR: join(root, 'bin'),
+    BVM_SHIMS_DIR: join(root, 'shims'),
+    BVM_CURRENT_DIR: join(root, 'current'),
+    BVM_ALIAS_DIR: join(root, 'aliases'),
+    BVM_CACHE_DIR: join(root, 'cache'),
+  };
+}
 
 export const EXECUTABLE_NAME = OS_PLATFORM === 'win32' ? 'bun.exe' : 'bun';
-export const REPO_FOR_BVM_CLI = 'EricLLLLLL/bvm';
-export const ASSET_NAME_FOR_BVM = OS_PLATFORM === 'win32' ? 'bvm.exe' : 'bvm';
 export const USER_AGENT = 'bvm (Bun Version Manager)';
 
 export function getBunAssetName(_version: string): string {

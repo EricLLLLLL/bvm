@@ -1,15 +1,12 @@
-import { join } from 'path';
-import { delimiter } from 'path';
+import { delimiter, join } from 'path';
 import { homedir } from 'os';
 import { access } from 'fs/promises';
 import fs from 'fs';
-import { BVM_VERSIONS_DIR, EXECUTABLE_NAME, BVM_CURRENT_DIR, BVM_SHIMS_DIR } from '../constants';
-import { pathExists, normalizeVersion, resolveVersion, getInstalledVersions, createSymlink } from '../utils';
+import { getBvmPaths } from '../constants';
+import { activateRuntime } from '../core/runtime';
 import { colors, confirm } from '../utils/ui';
-import { getRcVersion } from '../rc';
-import { resolveLocalVersion } from './version';
+import { getProjectVersion, resolveLocalVersion } from '../core/version';
 import { withSpinner } from '../command-runner';
-import { fixWindowsShims } from '../utils/windows-shim-fixer';
 import { rehash } from './rehash';
 import { configureShell } from './setup';
 
@@ -22,48 +19,18 @@ export async function useBunVersion(
   targetVersion?: string,
   options: { silent?: boolean; fixPath?: boolean; yes?: boolean } = {}
 ): Promise<void> {
-  let versionToUse = targetVersion;
-
+  const versionToUse = targetVersion || await getProjectVersion();
   if (!versionToUse) {
-    versionToUse = await getRcVersion() || undefined;
-  }
-
-  if (!versionToUse) {
-    if (!options.silent) {
-        console.error(colors.red('No version specified. Usage: bvm use <version>'));
-    }
-    throw new Error('No version specified.');
+    throw new Error('No version specified. Run bvm use <version> or create a .bvmrc file.');
   }
 
   const runLogic = async (spinner?: any) => {
-    let finalResolvedVersion: string | null = null;
-
-    const resolvedFromLocal = await resolveLocalVersion(versionToUse!);
-    if (resolvedFromLocal) {
-        finalResolvedVersion = resolvedFromLocal;
-    } else {
-        const installedVersions = (await getInstalledVersions()).map(v => normalizeVersion(v));
-        finalResolvedVersion = resolveVersion(versionToUse!, installedVersions);
-    }
-
+    const finalResolvedVersion = await resolveLocalVersion(versionToUse);
     if (!finalResolvedVersion) {
       throw new Error(`Bun version '${versionToUse}' is not installed.`);
     }
 
-    const normalizedFinalResolvedVersion = normalizeVersion(finalResolvedVersion);
-    const installPath = join(BVM_VERSIONS_DIR, normalizedFinalResolvedVersion);
-    const bunExecutablePath = join(installPath, 'bin', EXECUTABLE_NAME);
-    
-    // Validate installation
-    if (!(await pathExists(bunExecutablePath))) {
-        throw new Error(`Version ${normalizedFinalResolvedVersion} is not properly installed (binary missing).`);
-    }
-
-    // Ensure shims are valid before linking
-    await fixWindowsShims(join(installPath, 'bin'));
-
-    // Update the 'current' directory symlink for immediate global effect
-    await createSymlink(installPath, BVM_CURRENT_DIR);
+    await activateRuntime(finalResolvedVersion);
 
     const needsPathFix = await warnIfShimsNotActive({ silent: options.silent, spinner });
     if (needsPathFix && !options.silent) {
@@ -80,7 +47,7 @@ export async function useBunVersion(
     }
 
     if (spinner) {
-        spinner.succeed(colors.green(`Now using Bun ${normalizedFinalResolvedVersion} (immediate effect).`));
+        spinner.succeed(colors.green(`Now using Bun ${finalResolvedVersion} (immediate effect).`));
     }
 
     // Trigger rehash to update shims for the new version's global commands
@@ -123,6 +90,7 @@ async function warnIfShimsNotActive(options: { silent?: boolean; spinner?: any }
   if (process.env.BVM_TEST_MODE === 'true' || process.env.CI) return false;
 
   try {
+    const { BVM_SHIMS_DIR } = getBvmPaths();
     const pathEntries = (process.env.PATH || '').split(delimiter).filter(Boolean);
     const normalizedEntries = pathEntries.map(normalizePathForCompare);
     const shimsIndex = normalizedEntries.indexOf(normalizePathForCompare(BVM_SHIMS_DIR));

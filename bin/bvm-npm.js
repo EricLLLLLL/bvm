@@ -18,15 +18,18 @@ const BUN_RUNTIME = path.join(BVM_DIR, 'runtime', 'current', 'bin', IS_WINDOWS ?
 function run(bin, args) {
     return spawnSync(bin, args, {
         stdio: 'inherit',
-        env: Object.assign({}, process.env, { BVM_DIR }),
-        shell: IS_WINDOWS && bin.indexOf(' ') !== -1
+        env: {
+            ...process.env,
+            BVM_DIR,
+            BVM_INSTALL_SOURCE: process.env.BVM_INSTALL_SOURCE === 'bun' ? 'bun' : 'npm'
+        }
     });
 }
 
 // 1. 优先尝试 BVM 内部的地堡运行时
 if (fs.existsSync(BUN_RUNTIME)) {
     const result = run(BUN_RUNTIME, [BVM_SRC, ...process.argv.slice(2)]);
-    process.exit(result.status || 0);
+    process.exit(result.status ?? 1);
 }
 
 // 2. 其次尝试使用 Node 寻找系统中的 bun (比如通过 npm install -g bun 安装的)
@@ -35,7 +38,7 @@ try {
     const check = spawnSync(IS_WINDOWS ? 'bun.exe' : 'bun', ['--version'], { stdio: 'ignore' });
     if (check.status === 0) {
         const result = run(IS_WINDOWS ? 'bun.exe' : 'bun', [BVM_SRC, ...process.argv.slice(2)]);
-        process.exit(result.status || 0);
+        process.exit(result.status ?? 1);
     }
 } catch (e) {}
 

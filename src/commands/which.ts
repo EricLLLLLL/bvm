@@ -1,51 +1,27 @@
-import { join } from 'path';
-import { BVM_VERSIONS_DIR, EXECUTABLE_NAME } from '../constants';
-import { pathExists, getActiveVersion } from '../utils';
+import { join } from 'node:path';
+
 import { withSpinner } from '../command-runner';
+import { EXECUTABLE_NAME, getBvmPaths } from '../constants';
+import { getActiveVersion, resolveLocalVersion } from '../core/version';
+import { pathExists } from '../utils';
 
-/**
- * Displays the path to the real binary for a specific command or version.
- * Usage:
- *   bvm which           -> Path to current bun
- *   bvm which 1.0.0     -> Path to bun v1.0.0
- *   bvm which yarn      -> Path to yarn in current bun version
- */
-export async function whichBunVersion(target?: string): Promise<void> {
+export async function whichBunVersion(target = 'current'): Promise<void> {
   await withSpinner(
-    `Resolving path...`,
+    'Resolving path...',
     async () => {
-      let resolvedVersion: string | null = null;
-      let command = 'bun';
-
-      const { version: currentVersion } = await getActiveVersion();
-
-      if (!target || target === 'current') {
-          // Case: bvm which
-          resolvedVersion = currentVersion;
-          if (!resolvedVersion) throw new Error('No active Bun version found.');
-      } else {
-          // Case: bvm which 1.0.0 OR bvm which yarn
-          const { resolveLocalVersion } = await import('./version');
-          resolvedVersion = await resolveLocalVersion(target);
-          
-          if (!resolvedVersion) {
-              // If it's not a version/alias, it might be a command name (like 'yarn')
-              if (currentVersion) {
-                  resolvedVersion = currentVersion;
-                  command = target;
-              } else {
-                  throw new Error(`Bun version or command '${target}' not found.`);
-              }
-          }
+      const resolved = await resolveLocalVersion(target);
+      const command = resolved ? 'bun' : target;
+      if (command === '.' || command === '..' || /[\\/]/.test(command)) {
+        throw new Error('Expected a command name or Bun version.');
       }
-
-      const binPath = join(BVM_VERSIONS_DIR, resolvedVersion, 'bin', command === 'bun' ? EXECUTABLE_NAME : command);
-
-      if (await pathExists(binPath)) {
-        console.log(binPath);
-      } else {
-        throw new Error(`Command '${command}' not found in Bun ${resolvedVersion}.`);
+      const version = resolved ?? (await getActiveVersion()).version;
+      if (!version) throw new Error('No active Bun version found.');
+      const file = command === 'bun' ? EXECUTABLE_NAME : command;
+      const binPath = join(getBvmPaths().BVM_VERSIONS_DIR, version, 'bin', file);
+      if (!(await pathExists(binPath))) {
+        throw new Error(`Command '${command}' not found in Bun ${version}.`);
       }
+      console.log(binPath);
     },
     { failMessage: 'Failed to resolve path' },
   );

@@ -1,37 +1,52 @@
 import { join } from 'path';
-import { USER_AGENT, getBunAssetName, OS_PLATFORM, getCpuArch, hasAvx2Support, isTestMode, TEST_REMOTE_VERSIONS, BVM_CACHE_DIR } from './constants';
-import { normalizeVersion } from './utils';
+import { USER_AGENT, getBunAssetName, OS_PLATFORM, getBvmPaths, getCpuArch, hasAvx2Support, isTestMode, TEST_REMOTE_VERSIONS } from './constants';
+import { ensureDir, normalizeVersion, pathExists, readTextFile, writeTextFile } from './utils';
 import { valid, rcompare, parse, compareParsed } from './utils/semver-lite';
 import { colors } from './utils/ui';
 import { getBunNpmPackage, getBunDownloadUrl } from './utils/npm-lookup';
-import { getFastestRegistry, fetchWithTimeout } from './utils/network-utils';
-import { REGISTRY_CANDIDATES } from './utils/registry-selector';
+import { fetchWithTimeout } from './utils/http';
+import { parseSri } from './utils/integrity';
+import { explicitRegistry, selectRegistries } from './utils/registry-selector';
 
 const VERSIONS_CACHE_FILE = 'bun-versions.json';
 const VERSIONS_CACHE_TTL = 60 * 60 * 1000; // 1 hour
 
 async function getOrderedRegistries(): Promise<string[]> {
-  const explicitRegistry = process.env.BVM_REGISTRY || process.env.BVM_DOWNLOAD_MIRROR;
-  const firstRegistry = explicitRegistry || await getFastestRegistry();
-  return [
-    firstRegistry,
-    ...(explicitRegistry ? [] : REGISTRY_CANDIDATES.map((candidate) => candidate.url)),
-  ].map((registry) => registry.replace(/\/+$/, ''))
-    .filter((registry, index, all) => all.indexOf(registry) === index);
+  const { candidates } = await selectRegistries();
+  return candidates.map(candidate => candidate.url);
+}
+
+export async function fetchArtifact(url: string): Promise<Response> {
+  // Bound the response body as well as the initial connection.
+  const response = await fetch(url, { signal: AbortSignal.timeout(120_000) });
+  if (!response.ok) throw new Error(`Status ${response.status}`);
+  return response;
+}
+
+function artifactUrls(packageName: string, version: string, tarball: string, registries: string[]) {
+  if (explicitRegistry() && new URL(tarball).origin !== new URL(registries[0]).origin) {
+    return [getBunDownloadUrl(packageName, version, registries[0])];
+  }
+  const fallbacks = registries
+    .filter(registry => !tarball.startsWith(`${registry}/`))
+    .map(registry => getBunDownloadUrl(packageName, version, registry));
+  return [...new Set([tarball, ...fallbacks])];
 }
 
 /**
  * Fetches available Bun versions from the NPM registry.
- * Uses the fastest available registry based on race strategy.
+ * Uses the same ordered registries as installation and self-upgrade.
  */
 export async function fetchBunVersionsFromNpm(): Promise<string[]> {
   if (isTestMode()) {
     return [...TEST_REMOTE_VERSIONS];
   }
 
+  const { BVM_CACHE_DIR } = getBvmPaths();
   const cachePath = join(BVM_CACHE_DIR, VERSIONS_CACHE_FILE);
+  const useCache = !explicitRegistry();
   try {
-      if (await pathExists(cachePath)) {
+      if (useCache && await pathExists(cachePath)) {
           const content = await readTextFile(cachePath);
           const cache = JSON.parse(content);
           if (Date.now() - cache.timestamp < VERSIONS_CACHE_TTL && Array.isArray(cache.versions)) {
@@ -68,6 +83,7 @@ export async function fetchBunVersionsFromNpm(): Promise<string[]> {
 
       const keys = Object.keys(data.versions);
       
+      if (!useCache) return keys;
       // Save to cache
       try {
           await ensureDir(BVM_CACHE_DIR);
@@ -134,6 +150,7 @@ export async function fetchBunVersions(): Promise<string[]> {
     
     return mapped.map(m => m.v);
   } catch (npmError: any) {
+    if (explicitRegistry()) throw npmError;
     // Strategy 2: Git
     try {
           const versions = await fetchBunVersionsFromGit();
@@ -258,6 +275,7 @@ export async function findBunDownloadUrl(
         if (!metadata.dist?.tarball || !metadata.dist.integrity?.startsWith('sha512-')) {
           throw new Error('missing SHA-512 integrity');
         }
+        parseSri(metadata.dist.integrity);
         url = metadata.dist.tarball;
         integrity = metadata.dist.integrity;
         break;
@@ -271,21 +289,23 @@ export async function findBunDownloadUrl(
       );
     }
 
-    const urls = [
-      url,
-      ...registries
-        .filter((registry) => !url.startsWith(`${registry}/`))
-        .map((registry) => getBunDownloadUrl(npmPackage, plainVersion, registry)),
-    ].filter((candidate, index, all) => all.indexOf(candidate) === index);
+    const urls = artifactUrls(npmPackage, plainVersion, url, registries);
 
-    return { url, urls, foundVersion: fullVersion, integrity };
+    return { url: urls[0], urls, foundVersion: fullVersion, integrity };
 }
 
 /**
  * Fetches the latest BVM release info from NPM Registry.
  * @returns Object with version, tarball url, and integrity check.
  */
-export async function fetchLatestBvmReleaseInfo(): Promise<{ version: string; tarball: string; integrity: string; shasum: string } | null> {
+export interface BvmRelease {
+  version: string;
+  tarball: string;
+  urls: string[];
+  integrity: string;
+}
+
+export async function fetchLatestBvmReleaseInfo(): Promise<BvmRelease | null> {
   const registries = await getOrderedRegistries();
   for (const registry of registries) {
     try {
@@ -297,7 +317,7 @@ export async function fetchLatestBvmReleaseInfo(): Promise<{ version: string; ta
       if (!distTagsRes.ok) continue;
       const tags = await distTagsRes.json();
       const latestVersion = tags.latest;
-      if (!latestVersion) continue;
+      if (typeof latestVersion !== 'string' || !valid(latestVersion)) continue;
 
       const versionRes = await fetchWithTimeout(`${registry}/bvm-core/${latestVersion}`, {
         headers: { 'User-Agent': USER_AGENT },
@@ -307,11 +327,13 @@ export async function fetchLatestBvmReleaseInfo(): Promise<{ version: string; ta
       if (!versionRes.ok) continue;
       const data = await versionRes.json();
       if (!data.dist?.tarball || !data.dist.integrity) continue;
+      parseSri(data.dist.integrity);
+      const urls = artifactUrls('bvm-core', latestVersion, data.dist.tarball, registries);
       return {
         version: latestVersion,
-        tarball: data.dist.tarball,
+        tarball: urls[0],
         integrity: data.dist.integrity,
-        shasum: data.dist.shasum,
+        urls,
       };
     } catch {
       // Try the next configured public mirror.
@@ -319,6 +341,3 @@ export async function fetchLatestBvmReleaseInfo(): Promise<{ version: string; ta
   }
   return null;
 }
-
-// Missing imports to fix potential compilation errors
-import { pathExists, readTextFile, writeTextFile, ensureDir } from './utils';

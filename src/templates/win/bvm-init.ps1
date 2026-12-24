@@ -20,15 +20,15 @@ function __bvm_normalize_path {
     $parts = $env:PATH -split ";" | Where-Object { $_ -and $_.Trim() -ne "" }
   }
 
-  $norm = @{}
+  $norm = [ordered]@{}
   foreach ($p in $parts) {
     $k = $p.Trim().TrimEnd('\','/').ToLowerInvariant()
-    if (-not $norm.ContainsKey($k)) { $norm[$k] = $p.Trim().TrimEnd('\','/') }
+    if (-not $norm.Contains($k)) { $norm[$k] = $p.Trim() }
   }
 
   foreach ($p in @($shims, $bin, $currentBin)) {
     $k = $p.Trim().TrimEnd('\','/').ToLowerInvariant()
-    if ($norm.ContainsKey($k)) { $norm.Remove($k) }
+    if ($norm.Contains($k)) { $norm.Remove($k) }
   }
 
   $rest = $norm.Values

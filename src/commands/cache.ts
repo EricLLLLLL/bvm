@@ -1,9 +1,10 @@
-import { BVM_CACHE_DIR } from '../constants';
+import { getBvmPaths } from '../constants';
 import { removeDir, ensureDir } from '../utils';
 import { colors } from '../utils/ui';
 import { withSpinner } from '../command-runner';
 
 export async function cacheCommand(action: string): Promise<void> {
+  const { BVM_CACHE_DIR } = getBvmPaths();
   if (action === 'dir' || action === 'ls') {
     console.log(BVM_CACHE_DIR);
     return;

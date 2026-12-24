@@ -100,11 +100,13 @@ export async function runInstallScript(sandboxDir: string, env: Record<string, s
         USERPROFILE: sandboxDir,
         BVM_DIR: join(sandboxDir, ".bvm"),
         BVM_TEST_MODE: "true",
+        BVM_REGION: env.BVM_TEST_FORCE_CN || env.BVM_TEST_FORCE_GLOBAL ? '' : 'global',
+        BVM_INSTALL_VERSION: 'v-local',
         ...env
     };
 
     if (isWindows) {
-        const result = await execa("powershell", ["-ExecutionPolicy", "Bypass", "-File", scriptPath], {
+        const result = await execa("powershell", ["-ExecutionPolicy", "Bypass", "-File", scriptPath, "-Local"], {
             env: sandboxEnv,
             reject: false,
             all: true,
@@ -117,7 +119,7 @@ export async function runInstallScript(sandboxDir: string, env: Record<string, s
             all: stripAnsi(result.all ?? "")
         };
     } else {
-        const result = await execa("sh", [scriptPath], {
+        const result = await execa("bash", [scriptPath, "--local"], {
             env: sandboxEnv,
             reject: false,
             all: true,

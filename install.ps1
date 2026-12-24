@@ -135,10 +135,26 @@ function Get-BunPackageName {
     return "@oven/bun-windows-x64$BUN_PACKAGE_SUFFIX"
 }
 
+function Assert-LinkDestination([string]$Path) {
+    $Item = Get-Item -LiteralPath $Path -Force -ErrorAction SilentlyContinue
+    if ($Item -and (-not $Item.PSIsContainer -or -not ($Item.Attributes -band [IO.FileAttributes]::ReparsePoint))) {
+        throw "Refusing to replace a non-link path: $Path"
+    }
+    return $Item
+}
+
+function Set-DirectoryLink([string]$Path, [string]$Target) {
+    if (Assert-LinkDestination $Path) { [IO.Directory]::Delete($Path) }
+    New-Item -ItemType Junction -Path $Path -Value $Target | Out-Null
+}
+
+Assert-LinkDestination (Join-Path $BVM_RUNTIME_DIR "current") | Out-Null
+Assert-LinkDestination (Join-Path $BVM_DIR "current") | Out-Null
+
 $BVM_REGION = Detect-NetworkZone
 $REGISTRIES = @(Get-RegistryCandidates)
 
-$DEFAULT_BVM_VER = "v1.1.44"
+$DEFAULT_BVM_VER = "v1.2.0"
 $FALLBACK_BUN_VERSION = "1.5.0"
 $BVM_VER = if ($env:BVM_INSTALL_VERSION) { $env:BVM_INSTALL_VERSION } else { "" }
 if (-not $BVM_VER) {
@@ -209,8 +225,7 @@ if ($SYSTEM_BUN_BIN) {
 
     # Link registry to physical runtime
     $SYS_VERSIONS_LINK = Join-Path $BVM_VERSIONS_DIR $SYS_VER_NAME
-    if (Test-Path $SYS_VERSIONS_LINK) { Remove-Item -Recurse -Force $SYS_VERSIONS_LINK | Out-Null }
-    New-Item -ItemType Junction -Path $SYS_VERSIONS_LINK -Value $SYS_RUNTIME_DIR | Out-Null
+    Set-DirectoryLink $SYS_VERSIONS_LINK $SYS_RUNTIME_DIR
 
     # Smoke Test
     $BvmIndex = Join-Path $BVM_SRC_DIR "index.js"
@@ -263,18 +278,15 @@ if ($USE_SYSTEM_AS_RUNTIME) {
     }
     # Link registry to physical runtime
     $VERSIONS_LINK = Join-Path $BVM_VERSIONS_DIR $BUN_VER
-    if (Test-Path $VERSIONS_LINK) { Remove-Item -Recurse -Force $VERSIONS_LINK | Out-Null }
-    New-Item -ItemType Junction -Path $VERSIONS_LINK -Value $TARGET_PHYSICAL_DIR | Out-Null
+    Set-DirectoryLink $VERSIONS_LINK $TARGET_PHYSICAL_DIR
 }
 
 # --- 5. Link Runtime ---
 $PRIVATE_RUNTIME_LINK = Join-Path $BVM_RUNTIME_DIR "current"
-if (Test-Path $PRIVATE_RUNTIME_LINK) { Remove-Item -Recurse -Force $PRIVATE_RUNTIME_LINK | Out-Null }
-New-Item -ItemType Junction -Path $PRIVATE_RUNTIME_LINK -Value $TARGET_PHYSICAL_DIR | Out-Null
+Set-DirectoryLink $PRIVATE_RUNTIME_LINK $TARGET_PHYSICAL_DIR
 
 $USER_CURRENT_LINK = Join-Path $BVM_DIR "current"
-if (Test-Path $USER_CURRENT_LINK) { Remove-Item -Recurse -Force $USER_CURRENT_LINK | Out-Null }
-New-Item -ItemType Junction -Path $USER_CURRENT_LINK -Value (Join-Path $BVM_VERSIONS_DIR $BUN_VER) | Out-Null
+Set-DirectoryLink $USER_CURRENT_LINK (Join-Path $BVM_VERSIONS_DIR $BUN_VER)
 
 Set-Content -Path (Join-Path $BVM_ALIAS_DIR "default") -Value $BUN_VER -Encoding Ascii
 

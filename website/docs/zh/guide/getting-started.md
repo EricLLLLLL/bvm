@@ -114,7 +114,7 @@ BVM_REGISTRY=https://registry.npmmirror.com bvm install 1.5.0
 *   `bvm network`: 查看公共镜像的缓存顺序和健康状态。
 *   `bvm network test`: 重新检测所有生效镜像并刷新健康缓存。
 *   `bvm uninstall 1.1.0`: 卸载指定版本。
-*   `bvm upgrade`: 将 BVM 自身升级到最新版本。
+*   `bvm upgrade` 升级 BVM。独立安装版会先校验安装包，在临时目录生成启动脚本，再替换 CLI 和脚本。替换出错时会回滚已改动的文件。升级保留 Shell 配置、PATH 和版本链接，如需刷新环境配置，可运行 `bvm setup`。通过包管理器安装的版本由 npm 或 Bun 执行升级。
 
 ### 执行命令
 
@@ -133,11 +133,13 @@ bvm use prod
 
 ### 项目级配置 (.bvmrc)
 
-BVM 支持通过 `.bvmrc` 文件自动切换版本。在项目根目录下创建一个包含版本号的文件：
+在项目根目录创建 `.bvmrc`，第一行写入完整的 Bun 版本号。
 
 ```bash
 echo "1.1.0" > .bvmrc
 ```
+
+在项目或子目录中，运行 `bvm install` 安装指定版本，已安装时可直接运行 `bvm use` 切换。两个命令都会向上查找最近的 `.bvmrc`，跳过首行为空的文件。运行 `bun` 和 `bunx` 时，版本选择按会话变量、项目配置、`current`、默认别名的顺序生效。
 
 ---
 

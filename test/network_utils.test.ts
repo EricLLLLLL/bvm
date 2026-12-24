@@ -1,4 +1,4 @@
-import { afterEach, describe, it, expect } from 'bun:test';
+import { afterEach, describe, it, expect, mock } from 'bun:test';
 import { mkdtemp, rm, writeFile } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -6,8 +6,10 @@ import { fetchWithTimeout, getFastestRegistry } from '../src/utils/network-utils
 import { selectRegistries } from '../src/utils/registry-selector';
 
 const testDirs: string[] = [];
+const originalFetch = global.fetch;
 
 afterEach(async () => {
+  global.fetch = originalFetch;
   await Promise.all(testDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })));
 });
 
@@ -93,17 +95,17 @@ describe('NetworkUtils', () => {
 
   describe('fetchWithTimeout', () => {
     it('should fetch successfully within timeout', async () => {
+      global.fetch = mock(async () => new Response(null, { status: 200 })) as typeof fetch;
       const res = await fetchWithTimeout('https://example.com', { timeout: 5000, method: 'HEAD' });
       expect(res.ok).toBe(true);
     });
 
     it('should throw timeout error if request takes too long', async () => {
-      try {
-        await fetchWithTimeout('https://example.com', { timeout: 1, method: 'HEAD' });
-        throw new Error('Should have timed out');
-      } catch (e: any) {
-        expect(e.message).toContain('timed out');
-      }
+      global.fetch = mock((_url, options) => new Promise((_resolve, reject) => {
+        options.signal.addEventListener('abort', () => reject(options.signal.reason));
+      })) as typeof fetch;
+      await expect(fetchWithTimeout('https://example.com', { timeout: 1, method: 'HEAD' }))
+        .rejects.toThrow('timed out');
     });
   });
 
@@ -130,14 +132,13 @@ describe('NetworkUtils', () => {
           expect(registry).toBe('https://mirrors.cloud.tencent.com/npm');
       });
 
-      it('should return a valid registry URL', async () => {
-          const registry = await getFastestRegistry();
-          expect(registry).toMatch(/^https:\/\//);
-          expect([
-              'https://registry.npmjs.org',
-              'https://registry.npmmirror.com',
-              'https://mirrors.cloud.tencent.com/npm/'
-          ]).toContain(registry);
+      it('uses deterministic catalog order when all probes fail', async () => {
+          const root = await mkdtemp(join(tmpdir(), 'bvm-registry-offline-'));
+          testDirs.push(root);
+          global.fetch = mock(async () => new Response(null, { status: 503 })) as typeof fetch;
+          const registry = await getFastestRegistry({ cacheFile: join(root, 'registry-cache.json') });
+          expect(registry).toBe('https://registry.npmmirror.com');
+          expect(global.fetch).toHaveBeenCalledTimes(3);
       });
   });
 });

@@ -3,11 +3,7 @@ import { homedir } from 'os';
 import { delimiter, join } from 'path';
 import { rm } from 'fs/promises';
 import {
-  BVM_DIR,
-  BVM_VERSIONS_DIR,
-  BVM_BIN_DIR,
-  BVM_ALIAS_DIR,
-  BVM_SHIMS_DIR,
+  getBvmPaths,
   OS_PLATFORM,
   getCpuArch,
   hasAvx2Support,
@@ -60,6 +56,7 @@ interface DoctorReport {
 
 export async function doctor(): Promise<void> {
   await withSpinner('Gathering BVM diagnostics...', async () => {
+    const { BVM_DIR, BVM_BIN_DIR, BVM_SHIMS_DIR, BVM_VERSIONS_DIR } = getBvmPaths();
     const checks = await gatherDoctorChecks();
     const bunfigManager = new BunfigManager();
     const report: DoctorReport = {
@@ -86,6 +83,7 @@ export async function doctor(): Promise<void> {
 }
 
 async function readAliases(): Promise<Array<{ name: string; target: string }>> {
+  const { BVM_ALIAS_DIR } = getBvmPaths();
   if (!(await pathExists(BVM_ALIAS_DIR))) {
     return [];
   }
@@ -177,12 +175,13 @@ export function buildDoctorChecks(input: DoctorCheckInput): DoctorCheckResult[] 
 }
 
 async function gatherDoctorChecks(): Promise<DoctorCheckResult[]> {
+  const { BVM_DIR, BVM_BIN_DIR, BVM_SHIMS_DIR } = getBvmPaths();
   const shellRaw = process.env.SHELL || process.env.ComSpec || '';
   const pathRaw = process.env.PATH || '';
   const bvmDirExists = await pathExists(BVM_DIR);
   const pathHasShims = hasPathEntry(pathRaw, BVM_SHIMS_DIR);
   const pathHasBin = hasPathEntry(pathRaw, BVM_BIN_DIR);
-  const directoryWritable = await canWriteBvmDir();
+  const directoryWritable = await canWriteBvmDir(BVM_DIR);
   const network = await getNetworkCheck();
 
   return buildDoctorChecks({
@@ -198,10 +197,10 @@ async function gatherDoctorChecks(): Promise<DoctorCheckResult[]> {
   });
 }
 
-async function canWriteBvmDir(): Promise<boolean> {
-  const probeFile = join(BVM_DIR, `.doctor-write-test-${Date.now()}.tmp`);
+async function canWriteBvmDir(root: string): Promise<boolean> {
+  const probeFile = join(root, `.doctor-write-test-${crypto.randomUUID()}.tmp`);
   try {
-    await ensureDir(BVM_DIR);
+    await ensureDir(root);
     await Bun.write(probeFile, 'ok');
     await rm(probeFile, { force: true });
     return true;
@@ -281,9 +280,9 @@ function printReport(report: DoctorReport): void {
 
   console.log(colors.bold('\nDirectories'));
   console.log(`  BVM_DIR: ${colors.cyan(report.env.BVM_DIR || '')}`);
-  console.log(`  BIN_DIR: ${colors.cyan(BVM_BIN_DIR)}`);
-  console.log(`  SHIMS_DIR: ${colors.cyan(BVM_SHIMS_DIR)}`);
-  console.log(`  VERSIONS_DIR: ${colors.cyan(BVM_VERSIONS_DIR)}`);
+  console.log(`  BIN_DIR: ${colors.cyan(report.env.BVM_BIN_DIR || '')}`);
+  console.log(`  SHIMS_DIR: ${colors.cyan(report.env.BVM_SHIMS_DIR || '')}`);
+  console.log(`  VERSIONS_DIR: ${colors.cyan(report.env.BVM_VERSIONS_DIR || '')}`);
 
   console.log(colors.bold('\nEnvironment'));
   console.log(`  HOME: ${report.env.HOME || 'n/a'}`);

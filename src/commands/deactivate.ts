@@ -1,5 +1,5 @@
 import { unlink } from 'fs/promises';
-import { BVM_ALIAS_DIR } from '../constants';
+import { getBvmPaths } from '../constants';
 import { pathExists } from '../utils';
 import { colors } from '../utils/ui';
 import { withSpinner } from '../command-runner';
@@ -10,7 +10,7 @@ export async function deactivate(): Promise<void> {
   await withSpinner(
     'Deactivating current Bun version...',
     async (spinner) => {
-      const defaultAliasPath = join(BVM_ALIAS_DIR, 'default');
+      const defaultAliasPath = join(getBvmPaths().BVM_ALIAS_DIR, 'default');
       
       if (await pathExists(defaultAliasPath)) {
         await unlink(defaultAliasPath);

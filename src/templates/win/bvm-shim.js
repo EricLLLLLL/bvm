@@ -12,11 +12,14 @@ const BVM_DIR = process.env.BVM_DIR || path.join(os.homedir(), '.bvm');
 const CMD = process.argv[2] ? process.argv[2].replace(/\.(exe|cmd|bat|ps1)$/i, '') : 'bun';
 const ARGS = process.argv.slice(3);
 
+function normalizeVersion(value) {
+  const version = value.split('\n', 1)[0].trim().replace(/^bun-v/, 'v');
+  return version && !version.startsWith('v') ? 'v' + version : version;
+}
+
 function resolveVersion() {
-  if (process.env.BVM_ACTIVE_VERSION) {
-    const v = process.env.BVM_ACTIVE_VERSION.trim();
-    return v.startsWith('v') ? v : 'v' + v;
-  }
+  const session = normalizeVersion(process.env.BVM_ACTIVE_VERSION || '');
+  if (session) return session;
 
   let dir = process.cwd();
   try {
@@ -24,8 +27,8 @@ function resolveVersion() {
     while (true) {
         const rc = path.join(dir, '.bvmrc');
         if (fs.existsSync(rc)) {
-            const v = fs.readFileSync(rc, 'utf8').trim().replace(/^v/, '');
-            if (v) return 'v' + v;
+            const v = normalizeVersion(fs.readFileSync(rc, 'utf8'));
+            if (v) return v;
         }
         if (dir === root) break;
         dir = path.dirname(dir);
@@ -44,8 +47,7 @@ function resolveVersion() {
   const def = path.join(BVM_DIR, 'aliases', 'default');
   if (fs.existsSync(def)) {
       try {
-          const v = fs.readFileSync(def, 'utf8').trim().replace(/^v/, '');
-          if (v) return 'v' + v;
+          return normalizeVersion(fs.readFileSync(def, 'utf8'));
       } catch(e) {}
   }
   return '';
@@ -54,6 +56,11 @@ function resolveVersion() {
 const version = resolveVersion();
 if (!version) {
     console.error("BVM Error: No Bun version is active.");
+    process.exit(1);
+}
+
+if (!/^v\d+\.\d+\.\d+(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/.test(version)) {
+    console.error('BVM Error: Invalid Bun version. Expected a full version like 1.3.4.');
     process.exit(1);
 }
 

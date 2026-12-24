@@ -33,11 +33,11 @@ macOS 和 Linux 使用 `install.sh`，Windows 使用 `install.ps1`，通过 npm 
 
 `src/index.ts` 注册命令。`src/cli/app.ts` 解析参数、校验选项并调用 `src/commands/` 里的处理函数。`src/api.ts` 负责获取软件包及版本元数据，`src/command-runner.ts` 负责显示进度和错误。
 
-例如，排查 `bvm install` 的版本解析问题，可以从 [install.ts](https://github.com/EricLLLLLL/bvm/blob/main/src/commands/install.ts) 开始。若失败发生在获取软件包元数据时，再检查 [api.ts](https://github.com/EricLLLLLL/bvm/blob/main/src/api.ts)。
+版本选择和别名解析集中在 `src/core/version.ts`。运行时安装和激活由 `src/core/runtime.ts` 负责，下载校验和独立升级位于 `src/core/artifacts/`。命令入口生成、终端配置和 Windows 环境设置由 `src/platform/` 管理。
 
 ## 命令入口和版本优先级
 
-命令代理（shim）的模板位于 `src/templates/`，构建后会同步到 `dist/`。执行 Bun 命令时，先检查当前终端的 `BVM_ACTIVE_VERSION`，再从工作目录向上查找最近的 `.bvmrc`，之后才使用共享的版本选择。不同 Bun 版本有各自的全局包目录。
+命令代理（shim）的模板位于 `src/templates/`，构建后会同步到 `dist/`。执行 Bun 命令时，先检查当前终端的 `BVM_ACTIVE_VERSION`，再从工作目录向上查找首行非空的 `.bvmrc`，最后依次检查 `current` 和默认别名。无参数的 `bvm use` 和 `bvm install` 都会读取项目配置。不同 Bun 版本有各自的全局包目录。
 
 `bvm setup` 会刷新命令入口。支持的 Unix shell 在配置文件中使用一对 `bvm initialize` 标记管理初始化代码。Windows 则通过用户环境变量设置路径，也可能更新 PowerShell 配置。修改后需要重新打开终端。[核对终端实际使用的 Bun 路径](/zh/from/npm)。
 
@@ -49,13 +49,13 @@ macOS 和 Linux 使用 `install.sh`，Windows 使用 `install.ps1`，通过 npm 
 
 ## BVM 如何升级
 
-`src/commands/upgrade.ts` 根据安装来源选择升级路径。通过包管理器安装时，由对应的包管理器执行全局升级。独立安装时，BVM 获取新版本的包信息，校验下载文件，更新 CLI 核心和平台对应的命令代理，并刷新终端配置。
+`src/commands/upgrade.ts` 根据安装来源选择升级路径。通过包管理器安装时，由对应的包管理器执行全局升级。独立安装时，BVM 会校验 SHA-512 和 CLI 版本，在临时目录生成启动脚本并核对命令代理。替换失败时会回滚已改动的文件。升级保留终端配置、PATH 和版本链接。需要重新配置终端时，运行 `bvm setup`。
 
 ## 测试与发布
 
-持续集成覆盖 Ubuntu、macOS 和 Windows。Linux 还会检查覆盖率和软件包内容。具体检查项见 [CI 工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/ci.yml)。
+持续集成覆盖 Ubuntu、macOS 和 Windows。Linux 还会检查覆盖率。Linux 和 macOS 会在临时目录安装 npm 包，检查指纹、版本切换和重装行为。具体检查项见 [CI 工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/ci.yml)。
 
-本地 `release` 脚本负责准备文件。向主分支推送后，[发布工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/auto-release.yml) 先查询 npm。版本已存在时跳过发布。新版本通过验证后，工作流创建标签、发布 npm 包并上传 GitHub Release 文件。
+本地 `release` 脚本负责准备文件。向主分支推送后，[发布工作流](https://github.com/EricLLLLLL/bvm/blob/main/.github/workflows/auto-release.yml) 先等待三个平台验证通过，再查询 npm。版本已存在时跳过发布，查询异常时停止。新版本通过认证和安装测试后，工作流创建标签、发布经过测试的同一个压缩包，并将压缩包和 SHA-256 校验文件上传到 GitHub Release。
 
 ## 修改代码时的检查重点
 

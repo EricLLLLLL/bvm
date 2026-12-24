@@ -1,5 +1,5 @@
 import { dirname, join } from 'path';
-import { BVM_CACHE_DIR, BVM_VERSION, isTestMode } from '../constants';
+import { getBvmPaths, BVM_VERSION, isTestMode } from '../constants';
 import { pathExists, readTextFile, writeTextFile, ensureDir } from '../utils';
 import { fetchLatestBvmReleaseInfo } from '../api';
 import { gt } from './semver-lite';
@@ -22,7 +22,7 @@ interface UpdateCheckOptions {
 export async function triggerUpdateCheck(options: UpdateCheckOptions = {}): Promise<void> {
     if (!options.force && (process.env.CI || isTestMode())) return;
 
-    const cachePath = options.cacheFile || join(BVM_CACHE_DIR, UPDATE_CACHE_FILE);
+    const cachePath = options.cacheFile || join(getBvmPaths().BVM_CACHE_DIR, UPDATE_CACHE_FILE);
     const now = options.now || Date.now;
     
     try {
@@ -59,7 +59,7 @@ export async function triggerUpdateCheck(options: UpdateCheckOptions = {}): Prom
 export async function getUpdateNotification(): Promise<string | null> {
     if (process.env.CI || isTestMode()) return null;
 
-    const cachePath = join(BVM_CACHE_DIR, UPDATE_CACHE_FILE);
+    const cachePath = join(getBvmPaths().BVM_CACHE_DIR, UPDATE_CACHE_FILE);
 
     try {
         if (await pathExists(cachePath)) {

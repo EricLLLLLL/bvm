@@ -1,6 +1,6 @@
 import { colors } from '../utils/ui';
 import { getInstalledVersions, normalizeVersion, readDir, pathExists, readTextFile, getActiveVersion } from '../utils';
-import { BVM_ALIAS_DIR } from '../constants';
+import { getBvmPaths } from '../constants';
 import { withSpinner } from '../command-runner';
 import { resolveAliasPath } from '../utils/alias-name';
 
@@ -8,6 +8,7 @@ import { resolveAliasPath } from '../utils/alias-name';
  * Lists all locally installed Bun versions and configured aliases.
  */
 export async function listLocalVersions(): Promise<void> {
+  const { BVM_ALIAS_DIR } = getBvmPaths();
   await withSpinner(
     'Fetching locally installed Bun versions...', 
     async (spinner) => {

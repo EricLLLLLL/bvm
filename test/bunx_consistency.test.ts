@@ -1,39 +1,87 @@
-import { describe, it, expect, beforeEach, afterEach } from 'bun:test';
-import { join } from 'path';
-import { existsSync, mkdirSync, rmSync, readlinkSync, symlinkSync } from 'fs';
-import { tmpdir } from 'os';
-import { BVM_VERSIONS_DIR, EXECUTABLE_NAME } from '../src/constants';
+import { mkdtemp, readFile, readlink, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
-// We mock the environment to test install logic in isolation if possible,
-// but since install.ts depends on many things, we'll test the shim generation and bunx presence logic.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'bun:test';
 
-describe('Bunx Consistency', () => {
-    it('should ensure bunx exists in version bin directory', async () => {
-        // This is a unit-test level check of the logic we added to install.ts
-        // Since we can't easily run the full installBunVersion without network, 
-        // we'll verify the helper function or the outcome if we were to run it.
-        
-        // Let's use the actual built dist to run a controlled install if possible,
-        // but for speed, let's just verify that rehash picks up bunx.
-        
-        const testBvmDir = join(tmpdir(), `bvm-bunx-test-${Date.now()}`);
-        const versionDir = join(testBvmDir, 'versions', 'v1.3.6');
-        const binDir = join(versionDir, 'bin');
-        mkdirSync(binDir, { recursive: true });
-        
-        const bunPath = join(binDir, 'bun');
-        const bunxPath = join(binDir, 'bunx');
-        
-        await Bun.write(bunPath, '#!/bin/sh\necho 1.3.6');
-        
-        // Simulate the logic in install.ts:
-        if (!existsSync(bunxPath)) {
-            symlinkSync('bun', bunxPath);
-        }
-        
-        expect(existsSync(bunxPath)).toBe(true);
-        expect(readlinkSync(bunxPath)).toBe('bun');
-        
-        rmSync(testBvmDir, { recursive: true, force: true });
+import { createAlias } from '../src/commands/alias';
+import { defaultBunVersion } from '../src/commands/default';
+import { doctor } from '../src/commands/doctor';
+import { installBunVersion } from '../src/commands/install';
+import { rehash } from '../src/commands/rehash';
+import { displayVersion } from '../src/commands/version';
+import { whichBunVersion } from '../src/commands/which';
+import { readAlias } from '../src/core/version';
+
+// Exercise the real command handlers with temporary POSIX launchers and no network.
+describe.skipIf(process.platform === 'win32')('installation directory isolation', () => {
+  const env = { ...process.env };
+  let home: string;
+  let root: string;
+
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'bvm-commands-'));
+    root = join(home, 'first');
+    Object.assign(process.env, {
+      HOME: home, SHELL: '/bin/bash', BVM_DIR: root, BVM_ACTIVE_VERSION: '',
+      BVM_INSTALL_SOURCE: '', BVM_TEST_MODE: 'true',
     });
+  });
+
+  afterEach(async () => {
+    vi.restoreAllMocks();
+    process.env = { ...env };
+    await rm(home, { recursive: true, force: true });
+  });
+
+  test('creates a working bunx proxy, then switches roots without reusing aliases or shims', async () => {
+    await installBunVersion('1.3.4');
+    expect(await readlink(join(root, 'versions/v1.3.4/bin/bunx'))).toBe('bun');
+    const proxy = join(root, 'shims/bunx');
+    const proc = Bun.spawnSync([proxy, '--version'], { cwd: home });
+    expect(proc.stdout.toString().trim()).toBe('1.3.4');
+    expect(await readAlias('default')).toBe('v1.3.4');
+    await createAlias('work', '1.3');
+    await expect(createAlias('work', '1.3.4')).rejects.toThrow('already exists');
+    await expect(createAlias('unavailable', '3.3.3')).rejects.toThrow('not installed');
+    await writeFile(join(root, 'versions/v1.3.4/bin/mytool'), 'tool');
+    await writeFile(join(root, 'shims/stale'), 'old');
+    await rehash();
+    expect(await Bun.file(join(root, 'shims/stale')).exists()).toBe(false);
+
+    const second = join(home, 'second');
+    process.env.BVM_DIR = second;
+    await installBunVersion('latest');
+    expect(await readAlias('default')).toBe('v1.1.20');
+    expect(await readAlias('work')).toBeNull();
+    expect(await readFile(join(root, 'aliases/default'), 'utf8')).toBe('v1.3.4\n');
+    expect(await readFile(join(root, 'shims/mytool'), 'utf8')).toContain(root);
+    expect(await readFile(join(second, 'shims/bunx'), 'utf8')).toContain(second);
+  });
+
+  test('default, version, which and doctor agree with the selected installation', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    await defaultBunVersion();
+    await installBunVersion('1.0.0');
+    await installBunVersion('1.3.4');
+    await defaultBunVersion('1.3');
+    expect(await readAlias('default')).toBe('v1.3.4');
+    await defaultBunVersion();
+    await displayVersion('default');
+    expect(log).toHaveBeenCalledWith('v1.3.4');
+    await whichBunVersion('default');
+    expect(log).toHaveBeenCalledWith(join(root, 'versions/v1.3.4/bin/bun'));
+    await expect(displayVersion('missing')).rejects.toThrow('N/A');
+    await expect(defaultBunVersion('missing')).rejects.toThrow('not installed');
+    log.mockClear();
+    await doctor();
+    expect(log.mock.calls.flat().join('\n')).toContain(join(root, 'shims'));
+  });
+
+  test('invalid and unavailable versions leave no default', async () => {
+    await expect(installBunVersion('1.3')).rejects.toThrow('Fuzzy matching');
+    await expect(installBunVersion('invalid')).rejects.toThrow('Could not resolve');
+    await expect(installBunVersion('9.9.9')).rejects.toThrow('not found');
+    expect(await readAlias('default')).toBeNull();
+  });
 });

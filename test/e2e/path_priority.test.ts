@@ -2,7 +2,7 @@
 import { describe, test, expect, beforeAll, afterAll } from "bun:test";
 import { rm, mkdir, writeFile, stat } from "fs/promises";
 import { join } from "path";
-import { execSync } from "child_process";
+import { execFileSync, execSync } from "child_process";
 
 const TEST_DIR = join(import.meta.dir, ".tmp_path_priority");
 const MOCK_HOME = join(TEST_DIR, "home");
@@ -18,8 +18,8 @@ describe("BVM Path Priority & Coexistence", () => {
         
         // 1. Setup Mock "Official Bun"
         await mkdir(OFFICIAL_BUN_BIN_DIR, { recursive: true });
-        await writeFile(OFFICIAL_BUN_BIN, "#!/bin/sh\necho 'official bun'");
-        await execSync(`chmod +x ${OFFICIAL_BUN_BIN}`);
+        await writeFile(OFFICIAL_BUN_BIN, `#!/bin/sh\nexec "${process.execPath}" "$@"\n`);
+        execFileSync('chmod', ['+x', OFFICIAL_BUN_BIN]);
     });
 
     afterAll(async () => {
@@ -33,17 +33,13 @@ describe("BVM Path Priority & Coexistence", () => {
         const env: NodeJS.ProcessEnv = {
             ...process.env,
             HOME: MOCK_HOME,
+            BVM_REGION: 'global',
             PATH: initialPath,
             BVM_DIR: join(MOCK_HOME, ".bvm"),
         };
 
         // 3. Run BVM Installation
-        try {
-            execSync(`bash ${INSTALL_SH_PATH}`, { cwd: MOCK_HOME, env: env as any, stdio: 'pipe' });
-        } catch (e: any) {
-            // Ignore potential network errors during download, we care about shims
-            console.log("Install script finished (may have network warnings).");
-        }
+        execFileSync('bash', [INSTALL_SH_PATH, '--local'], { env, stdio: 'pipe' });
 
         // 4. Verify which bun
         const bvmShimsDir = join(MOCK_HOME, ".bvm", "shims");

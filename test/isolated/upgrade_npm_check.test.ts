@@ -1,53 +1,53 @@
-import { describe, it, expect, beforeEach, afterEach, mock, spyOn } from 'bun:test';
-import * as os from 'os';
-import { join } from 'path';
-import { mkdir, rm } from 'fs/promises';
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test, vi } from 'bun:test';
 
-// Mock dependencies BEFORE importing the module under test
-const mockRunCommand = mock(() => Promise.resolve(0));
-mock.module('../../src/helpers/process', () => ({
-    runCommand: mockRunCommand
-}));
-
-const mockGetFastestRegistry = mock(() => Promise.resolve('https://registry.mock'));
-mock.module('../../src/utils/network-utils', () => ({
-    getFastestRegistry: mockGetFastestRegistry,
-    fetchWithTimeout: mock(() => Promise.resolve({ ok: true }))
-}));
-
-// Now import module under test
+import * as api from '../../src/api';
 import { upgradeBvm } from '../../src/commands/upgrade';
+import * as standalone from '../../src/core/artifacts/upgrade';
+import * as child from '../../src/helpers/process';
+import * as network from '../../src/utils/network-utils';
 
-describe('Upgrade Logic - NPM Auto Upgrade', () => {
-    let tmpHome: string;
-    
-    beforeEach(async () => {
-        tmpHome = join(os.tmpdir(), `bvm-test-upgrade-auto-${Date.now()}`);
-        await mkdir(tmpHome, { recursive: true });
-        
-        process.env.HOME = tmpHome;
-        process.env.BVM_DIR = join(tmpHome, '.bvm');
-        process.env.BVM_TEST_MODE = 'true';
-        
-        mockRunCommand.mockClear();
-    });
+describe('upgrade command dispatch', () => {
+  const original = { ...process.env };
+  const run = mock(async () => 0);
 
-    afterEach(async () => {
-        await rm(tmpHome, { recursive: true, force: true });
-        process.env.BVM_INSTALL_SOURCE = undefined;
-    });
+  beforeEach(() => {
+    process.env.BVM_TEST_MODE = '';
+    process.env.BVM_INSTALL_SOURCE = '';
+    run.mockClear();
+    spyOn(child, 'runCommand').mockImplementation(run);
+    spyOn(network, 'getFastestRegistry').mockResolvedValue('https://registry.invalid');
+  });
 
-    it('should trigger npm install when BVM_INSTALL_SOURCE is "npm"', async () => {
-        process.env.BVM_INSTALL_SOURCE = 'npm';
-        
-        await upgradeBvm();
+  afterEach(() => {
+    vi.restoreAllMocks();
+    process.env = { ...original };
+  });
 
-        // Verify runCommand was called with npm install
-        expect(mockRunCommand).toHaveBeenCalled();
-        const callArgs = mockRunCommand.mock.calls[0][0] as string[];
-        expect(callArgs[0]).toBe('npm');
-        expect(callArgs[1]).toBe('install');
-        expect(callArgs).toContain('bvm-core');
-        expect(callArgs).toContain('https://registry.mock');
-    });
+  test.each(['npm', 'bun'])('uses the original package manager for %s', async manager => {
+    process.env.BVM_INSTALL_SOURCE = manager;
+    await upgradeBvm();
+    expect(run).toHaveBeenCalledWith([manager, 'install', '-g', 'bvm-core', '--registry', 'https://registry.invalid']);
+  });
+
+  test('reports unverified metadata instead of declaring the CLI current', async () => {
+    spyOn(api, 'fetchLatestBvmReleaseInfo').mockResolvedValue(null);
+    await expect(upgradeBvm()).rejects.toThrow('Unable to resolve a verified BVM release');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  test('only applies a verified release newer than the running CLI', async () => {
+    const release = {
+      version: '9.9.9', tarball: 'https://registry.invalid/bvm.tgz',
+      urls: ['https://registry.invalid/bvm.tgz'], integrity: 'sha512-' + Buffer.alloc(64).toString('base64'),
+    };
+    spyOn(api, 'fetchLatestBvmReleaseInfo')
+      .mockResolvedValueOnce({ ...release, version: '0.0.1' })
+      .mockResolvedValueOnce(release);
+    const apply = spyOn(standalone, 'upgradeStandalone').mockResolvedValue(undefined);
+    await upgradeBvm();
+    expect(apply).not.toHaveBeenCalled();
+    await upgradeBvm();
+    expect(apply).toHaveBeenCalledWith(release, expect.any(Function));
+    expect(run).not.toHaveBeenCalled();
+  });
 });

@@ -1,36 +1,36 @@
-// test/setup_fallback.test.ts
-import { describe, test, expect, beforeAll, afterAll } from "bun:test";
-import { rm, mkdir, writeFile } from "fs/promises";
-import { join } from "path";
-import { configureShell } from "../src/commands/setup";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 
-const TEST_HOME = join(import.meta.dir, ".tmp_setup_fallback");
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 
-describe("setup.ts fallback detection", () => {
-    const originalEnv = { ...process.env };
-    
-    beforeAll(async () => {
-        await rm(TEST_HOME, { recursive: true, force: true });
-        await mkdir(TEST_HOME, { recursive: true });
-    });
+import { configureShell } from '../src/commands/setup';
 
-    afterAll(async () => {
-        process.env = originalEnv;
-        await rm(TEST_HOME, { recursive: true, force: true });
-    });
+describe.skipIf(process.platform === 'win32')('setup with no SHELL', () => {
+  const originalEnv = { ...process.env };
+  let home: string;
+  let root: string;
 
-    test("should fallback to .zshrc if SHELL is empty", async () => {
-        process.env.HOME = TEST_HOME;
-        process.env.SHELL = ""; // Clear SHELL to trigger fallback
-        process.env.BVM_DIR = join(TEST_HOME, ".bvm");
+  beforeEach(async () => {
+    home = await mkdtemp(join(tmpdir(), 'bvm-shell-fallback-'));
+    root = join(home, '.bvm');
+    Object.assign(process.env, { HOME: home, SHELL: '', BVM_DIR: root });
+  });
 
-        const zshrcPath = join(TEST_HOME, ".zshrc");
-        await writeFile(zshrcPath, "# empty");
+  afterEach(async () => {
+    process.env = { ...originalEnv };
+    await rm(home, { recursive: true, force: true });
+  });
 
-        await configureShell(false);
-
-        const content = await Bun.file(zshrcPath).text();
-        expect(content).toContain("export BVM_DIR=");
-        expect(content).toContain("export PATH=");
-    });
+  test.each(['.zshrc', '.bashrc', '.bash_profile', '.config/fish/config.fish'])('detects %s under the current home', async file => {
+    const path = join(home, file);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, '# existing\n');
+    await configureShell(false);
+    const content = await readFile(path, 'utf8');
+    expect(content).toStartWith('# existing\n');
+    expect(content).toContain(root);
+    expect(content).toContain(file.endsWith('.fish') ? 'bvm-init.fish' : 'bvm-init.sh');
+    expect(await Bun.file(join(root, 'bin', 'bvm')).exists()).toBe(true);
+  });
 });

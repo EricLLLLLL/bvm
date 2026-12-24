@@ -13,9 +13,13 @@ end
 
 function __bvm_normalize_path
     # Ensure correct priority: shims -> bin -> (existing PATH) -> current/bin
-    fish_add_path -m "$BVM_DIR/shims"
-    fish_add_path -m "$BVM_DIR/bin"
-    fish_add_path --append -m "$BVM_DIR/current/bin"
+    set -l rest
+    for entry in $PATH
+        if not contains -- "$entry" "$BVM_DIR/shims" "$BVM_DIR/bin" "$BVM_DIR/current/bin"
+            set -a rest "$entry"
+        end
+    end
+    set -gx PATH "$BVM_DIR/shims" "$BVM_DIR/bin" $rest "$BVM_DIR/current/bin"
 end
 
 __bvm_normalize_path

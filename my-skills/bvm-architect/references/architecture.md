@@ -50,7 +50,10 @@ The scripts are platform-specific implementations. Keep behavior aligned through
 
 - `src/index.ts` is the composition root and command registration surface.
 - `src/cli/app.ts` parses arguments, validates options, dispatches handlers, and centralizes top-level error reporting.
-- `src/commands/` contains command behavior.
+- `src/commands/` connects CLI commands to version, runtime and platform operations.
+- `src/core/version.ts` resolves user selections, aliases and project pins. `src/core/runtime.ts` stages installations and activates user runtimes.
+- `src/core/artifacts/` verifies downloads and replaces standalone release files.
+- `src/platform/` generates launchers and manages shell profiles and Windows settings.
 - `src/api.ts` owns registry and release metadata access.
 - `src/utils/` contains focused utilities; `src/utils.ts` still contains shared filesystem helpers.
 - `src/command-runner.ts` standardizes progress and failure presentation.
@@ -68,7 +71,7 @@ Keep parsing and routing small. Move reusable behavior into commands or focused 
 
 Generated templates live under `src/templates/` and are exported to `dist/` during build.
 
-Shims provide command routing and version isolation. Complex routing may start Bun and execute a JavaScript shim, so avoid unverified zero-latency claims.
+Shims check `BVM_ACTIVE_VERSION`, the nearest ancestor or local `.bvmrc` with a nonempty first line, `current`, then the default alias. Both `bvm use` and `bvm install` accept a project pin when no argument is given. Each runtime has its own global tools.
 
 Shell configuration uses standardized markers:
 
@@ -100,13 +103,13 @@ Git tags do not currently contain generated `dist/` files. Do not construct GitH
 - Package-manager installation: execute a global npm or Bun package upgrade using the selected registry.
 - Standalone installation: read the latest npm release metadata, download the package tarball, then replace the CLI core and the applicable platform shim.
 
-The standalone path updates `index.js`, the Unix shim on POSIX, or the JavaScript shim on Windows. It then refreshes shell configuration. Verify extraction, integrity, rollback, and cleanup behavior when changing this path.
+Standalone upgrades verify SHA-512, run the candidate CLI to check its version, and render launchers in a staging directory under `BVM_DIR`. The embedded and packaged shims must match. If replacement fails, BVM restores previously replaced files. The upgrade preserves profiles, PATH and version links. Run `bvm setup` to reconfigure shell integration.
 
 ## 7. Tests and release
 
-The current CI matrix covers Ubuntu, macOS, and Windows. POSIX-heavy suites and native Windows suites are intentionally separated. Linux additionally runs coverage and package-content validation.
+The current CI matrix covers Ubuntu, macOS, and Windows. POSIX-heavy suites and native Windows suites are intentionally separated. Linux runs coverage. Linux and macOS install the packed npm archive in a temporary home and verify its fingerprints, commands and reinstall behavior.
 
-The local `release` script prepares files only. The production workflow publishes an npm version that does not already exist, creates an immutable tag, uploads GitHub Release assets, triggers the npm mirror, and purges npm jsDelivr caches.
+The local `release` script prepares files for review. On a push to `main`, all three platforms must pass before the production job can run. The job checks npm for a new version, verifies authentication, tests the archive, creates an immutable tag, and publishes the same archive. It uploads release files and a SHA-256 checksum to GitHub, triggers mirror sync and purges jsDelivr's npm cache.
 
 Inspect these files for current behavior:
 
@@ -118,13 +121,7 @@ Inspect these files for current behavior:
 
 ## 8. Current review hotspots
 
-These are review targets, not pre-approved refactors:
-
-- `src/commands/setup.ts` combines migration, shell discovery, POSIX profile editing, Windows environment persistence, and PowerShell profile work.
-- `src/commands/install.ts` combines resolution, download retries, progress reporting, extraction, activation, and shell setup.
-- `scripts/postinstall.js` repeats parts of installer policy outside the typed source tree.
-- `src/utils.ts` remains a mixed shared-helper module beside the focused `src/utils/` directory.
-- Installer parity depends on tests and generation conventions rather than a single shared implementation.
-- Architecture documentation and skills can drift from the release workflow unless mutable facts are re-verified.
-
-Before extracting modules, map callers and tests. Prefer ownership boundaries that reduce repeated policy without introducing a framework layer.
+- Keep project selection consistent across the CLI and both platform shims.
+- Verify that changes to `src/core/runtime.ts` preserve global tools and the independent private host.
+- Check `scripts/postinstall.js`, `install.sh` and `install.ps1` against their installer contracts.
+- Exercise rollback and preservation of shell configuration when changing standalone upgrades.

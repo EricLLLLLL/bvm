@@ -3,7 +3,7 @@
 set -e
 
 # --- Configuration ---
-DEFAULT_BVM_VERSION="v1.1.44" # Fallback
+DEFAULT_BVM_VERSION="v1.2.0" # Fallback
 FALLBACK_BUN_VERSION="1.5.0"
 BVM_SRC_VERSION="${BVM_INSTALL_VERSION}" # If empty, will resolve dynamically
 
@@ -134,7 +134,7 @@ detect_shell() {
   local shell_name=""
   if command -v ps >/dev/null 2>&1; then
      local proc_name
-     proc_name=$(ps -p "$PPID" -o comm= 2>/dev/null)
+     proc_name=$(ps -p "$PPID" -o comm= 2>/dev/null || true)
      [ -n "$proc_name" ] && shell_name="${proc_name##*/}"
   fi
   shell_name="${shell_name#-}"
@@ -144,6 +144,17 @@ detect_shell() {
     *fish) echo "fish" ;;
     *) [ -n "$SHELL" ] && echo "${SHELL##*/}" || echo "unknown" ;;
   esac
+}
+
+check_link_destination() {
+  if [ -e "$1" ] && [ ! -L "$1" ]; then
+    error "Refusing to replace a non-link path: $1"
+  fi
+}
+
+link_directory() {
+  check_link_destination "$2"
+  ln -sfn "$1" "$2"
 }
 
 # --- Checks ---
@@ -178,6 +189,9 @@ fi
 # 3. Setup Directories
 mkdir -p "$BVM_DIR" "$BVM_SRC_DIR" "$BVM_RUNTIME_DIR" "$BVM_BIN_DIR" "$BVM_SHIMS_DIR" "$BVM_ALIAS_DIR" "$BVM_VERSIONS_DIR"
 
+check_link_destination "${BVM_RUNTIME_DIR}/current"
+check_link_destination "${BVM_DIR}/current"
+
 # 4. Resolve BVM Version & Download
 if [ "$USE_LOCAL_ASSETS" = true ]; then
     if [ -f "./dist/index.js" ] && [ -f "./dist/bvm-shim.sh" ]; then
@@ -192,7 +206,8 @@ else
     echo -n -e "${BLUE}ℹ${RESET} Resolving versions... "
     if [ -z "$BVM_SRC_VERSION" ]; then
         BVM_LATEST=$(latest_registry_version "bvm-core" || true)
-        BVM_SRC_VERSION="v${BVM_LATEST:-$DEFAULT_BVM_VERSION}"
+        BVM_SRC_VERSION="${BVM_LATEST:-$DEFAULT_BVM_VERSION}"
+        BVM_SRC_VERSION="v${BVM_SRC_VERSION#v}"
     fi
     echo -e "${GREEN}${BVM_SRC_VERSION}${RESET}"
 
@@ -237,7 +252,7 @@ EOF
 
     # Link registry to physical runtime
     mkdir -p "$BVM_VERSIONS_DIR"
-    ln -sf "../runtime/v${SYSTEM_BUN_VER}" "${BVM_VERSIONS_DIR}/v${SYSTEM_BUN_VER}"
+    link_directory "../runtime/v${SYSTEM_BUN_VER}" "${BVM_VERSIONS_DIR}/v${SYSTEM_BUN_VER}"
     
     # Smoke Test
     if "${SYS_RUNTIME_DIR}/bin/bun" "${BVM_SRC_DIR}/index.js" --version >/dev/null 2>&1; then
@@ -360,16 +375,13 @@ EOF
 
     mkdir -p "$BVM_VERSIONS_DIR"
 
-    ln -sf "../runtime/${BUN_VER}" "${BVM_VERSIONS_DIR}/${BUN_VER}"
+    link_directory "../runtime/${BUN_VER}" "${BVM_VERSIONS_DIR}/${BUN_VER}"
 
 fi
 
 # 6. Link Current
-rm -rf "${BVM_RUNTIME_DIR}/current"
-ln -sf "$TARGET_PHYSICAL_DIR" "${BVM_RUNTIME_DIR}/current"
-
-rm -rf "${BVM_DIR}/current"
-ln -sf "versions/${BUN_VER}" "${BVM_DIR}/current"
+link_directory "$TARGET_PHYSICAL_DIR" "${BVM_RUNTIME_DIR}/current"
+link_directory "versions/${BUN_VER}" "${BVM_DIR}/current"
 
 echo "$BUN_VER" > "${BVM_ALIAS_DIR}/default"
 

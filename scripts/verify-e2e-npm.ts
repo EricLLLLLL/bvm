@@ -1,9 +1,10 @@
-import { $ } from 'bun';
-import { join } from 'path';
-import { tmpdir } from 'os';
-import { existsSync, readdirSync, rmSync, mkdirSync, writeFileSync, symlinkSync, readFileSync, unlinkSync } from 'fs';
-import { spawnSync } from 'child_process';
-import { randomBytes } from 'crypto';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 export class E2ESandbox {
   public homeDir: string;
@@ -11,14 +12,13 @@ export class E2ESandbox {
   public npmPrefix: string;
 
   constructor() {
-    const id = randomBytes(4).toString('hex');
-    this.homeDir = join(tmpdir(), `bvm-e2e-npm-${id}`);
+    this.homeDir = mkdtempSync(join(tmpdir(), 'bvm-e2e-npm-'));
     this.bvmDir = join(this.homeDir, '.bvm');
     this.npmPrefix = join(this.homeDir, '.npm-prefix');
   }
 
   env(extra: Record<string, string> = {}) {
-    const npmBinDir = process.platform === 'win32' ? this.npmPrefix : join(this.npmPrefix, 'bin');
+    const npmBinDir = join(this.npmPrefix, 'node_modules', '.bin');
     const sep = process.platform === 'win32' ? ';' : ':';
     // Make sure BVM shims/bin take precedence in THIS process too (avoid interactive prompts).
     const bvmShimDir = join(this.bvmDir, 'shims');
@@ -30,154 +30,121 @@ export class E2ESandbox {
       USERPROFILE: this.homeDir,
       BVM_DIR: this.bvmDir,
       CI: '1',
-      npm_config_prefix: this.npmPrefix,
-      NPM_CONFIG_PREFIX: this.npmPrefix,
+      BVM_ACTIVE_VERSION: '',
+      BVM_INSTALL_SOURCE: '',
+      BVM_TEST_MODE: '',
       PATH: path,
       NO_COLOR: '1',
       ...extra,
     };
   }
 
-  installLocal() {
-    const bvmBinDir = join(this.bvmDir, 'bin');
-    const nativeBvmBin = join(bvmBinDir, 'bvm');
-
-    // Conflict detection: native install (no npm marker) blocks npm install
-    if (existsSync(nativeBvmBin)) {
-      const content = readFileSync(nativeBvmBin, 'utf-8');
-      if (!content.includes('BVM_INSTALL_SOURCE=npm')) {
-        throw new Error('Conflict detected: Native installation of bvm found. Remove it first.');
-      }
-    }
-
-    // Copy src/index.ts as the "installed" bvm source
-    const bvmSrcDir = join(this.bvmDir, 'src');
-    mkdirSync(bvmSrcDir, { recursive: true });
-    const srcIndex = join(process.cwd(), 'src', 'index.ts');
-    writeFileSync(join(bvmSrcDir, 'index.js'), readFileSync(srcIndex, 'utf-8'));
-
-    // Create versions/current structure
-    const versionsDir = join(this.bvmDir, 'versions');
-    const fakeVersion = 'v0.0.0-test';
-    const versionDir = join(versionsDir, fakeVersion);
-    const currentLink = join(this.bvmDir, 'current');
-
-    mkdirSync(versionDir, { recursive: true });
-    if (existsSync(currentLink)) unlinkSync(currentLink);
-    symlinkSync(join('versions', fakeVersion), currentLink, 'dir');
-  }
-
-  runBvmCommand(args: string[]): { status: number; stdout: string; stderr: string } {
-    const bvmEntry = join(process.cwd(), 'src', 'index.ts');
-    const bun = process.execPath;
-    const result = spawnSync(bun, [bvmEntry, ...args], {
-      env: this.env(),
-      encoding: 'utf-8',
-    });
-    return {
-      status: result.status ?? 1,
-      stdout: result.stdout ?? '',
-      stderr: result.stderr ?? '',
-    };
-  }
-
   cleanup() {
-    try { rmSync(this.homeDir, { recursive: true, force: true }); } catch {}
+    rmSync(this.homeDir, { recursive: true, force: true });
   }
 }
 
-async function runProtocol() {
-  console.log('\n🚀 Starting E2E NPM Verification (Sandboxed)...\n');
+function verifyArtifacts(root: string, version: string) {
+  const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8'));
+  assert.equal(pkg.name, 'bvm-core');
+  assert.equal(pkg.version, version);
+  const files = {
+    cli: 'dist/index.js',
+    shim_win: 'dist/bvm-shim.js',
+    shim_unix: 'dist/bvm-shim.sh',
+    install_sh: 'install.sh',
+    install_ps1: 'install.ps1',
+  };
+  for (const [key, file] of Object.entries(files)) {
+    const bytes = readFileSync(join(root, file));
+    assert.equal(createHash('sha256').update(bytes).digest('hex'), pkg.bvm_artifact_sha256[key], file);
+  }
+  assert.ok(readFileSync(join(root, 'install.sh'), 'utf8').includes(`DEFAULT_BVM_VERSION="v${version}"`));
+  assert.ok(readFileSync(join(root, 'install.ps1'), 'utf8').includes(`$DEFAULT_BVM_VER = "v${version}"`));
+}
 
+function runProtocol(tarball?: string) {
+  // Native Windows setup persists the user PATH even with a temporary HOME.
+  if (process.platform === 'win32') throw new Error('Run npm package verification in Linux, WSL or macOS.');
   const sandbox = new E2ESandbox();
-  const env = sandbox.env();
-  const shimsDir = join(sandbox.bvmDir, 'shims');
-  const binDir = join(sandbox.bvmDir, 'bin');
-  const bunShim = join(shimsDir, process.platform === 'win32' ? 'bun.cmd' : 'bun');
-  const bvmCmd = join(binDir, process.platform === 'win32' ? 'bvm.cmd' : 'bvm');
-
+  const { homeDir, npmPrefix, bvmDir } = sandbox;
   try {
-    // 1) Clean sandbox + old tarballs in repo root
-    await $`rm -rf ${sandbox.homeDir}`.nothrow();
-    await $`rm -f bvm-core-*.tgz`.nothrow();
-
-    // 2) Build + Pack
-    console.log('📦 Building and packing...');
-    await $`bun run build`.env(env).quiet();
-    await $`bun pm pack`.env(env).quiet();
-
-    const files = readdirSync(process.cwd());
-    const tarball = files.find((f) => f.startsWith('bvm-core-') && f.endsWith('.tgz'));
-    if (!tarball) throw new Error('Tarball not found after packing.');
-    console.log(`📝 Found tarball: ${tarball}`);
-
-    // 3) Install into sandboxed npm prefix (NOT system-global)
-    console.log('💿 Installing via npm (sandbox prefix)...');
-    await $`npm install -g ./${tarball} --foreground-scripts --force`.env(env);
-
-    // 4) Verify filesystem structure
-    console.log('🔍 Verifying filesystem structure...');
-    if (!existsSync(shimsDir)) throw new Error(`Shims directory missing: ${shimsDir}`);
-    if (!existsSync(binDir)) throw new Error(`Bin directory missing: ${binDir}`);
-    if (!existsSync(bunShim)) throw new Error(`Bun shim missing: ${bunShim}`);
-    if (!existsSync(bvmCmd)) throw new Error(`BVM wrapper missing: ${bvmCmd}`);
-
-    // 5) Verify CLI runs
-    console.log('🧪 Verifying bvm CLI...');
-    const out = await $`${bvmCmd} ls`.env(env).text();
-    if (!out.includes('Locally installed Bun versions')) {
-      throw new Error(`Unexpected 'bvm ls' output:\n${out}`);
+    const tools = join(homeDir, 'tools');
+    mkdirSync(tools);
+    symlinkSync(process.execPath, join(tools, 'bun'));
+    const env = sandbox.env({
+      PATH: join(bvmDir, 'shims') + ':' + tools + ':' + process.env.PATH,
+      SHELL: '/bin/bash',
+      npm_config_cache: join(homeDir, 'npm-cache'),
+      npm_config_offline: 'true',
+      BVM_REGISTRY: 'http://127.0.0.1:1',
+    });
+    const run = (cmd: string, args: string[], cwd = homeDir) =>
+      execFileSync(cmd, args, { cwd, env, encoding: 'utf8', timeout: 90_000 }).trim();
+    const { version } = JSON.parse(readFileSync('package.json', 'utf8'));
+    if (!tarball) {
+      run(process.execPath, ['run', 'build'], process.cwd());
+      run(process.execPath, ['run', 'scripts/fingerprint.ts'], process.cwd());
+      run('npm', ['pack', '--offline', '--pack-destination', homeDir], process.cwd());
+      tarball = join(homeDir, `bvm-core-${version}.tgz`);
     }
+    run('npm', ['install', '--prefix', npmPrefix, '--offline', '--omit=optional', '--no-audit',
+      '--no-fund', '--foreground-scripts', resolve(tarball)]);
+    const installed = join(npmPrefix, 'node_modules', 'bvm-core');
+    verifyArtifacts(installed, version);
+    const entry = join(npmPrefix, 'node_modules', '.bin', 'bvm');
+    const wrapper = join(bvmDir, 'bin', 'bvm');
+    const shim = join(bvmDir, 'shims', 'bun');
+    assert.equal(run(entry, ['--version']), version);
+    assert.equal(run(wrapper, ['--version']), version);
+    assert.match(readFileSync(wrapper, 'utf8'), /export BVM_INSTALL_SOURCE="npm"/);
+    assert.equal(run(shim, ['--version']), Bun.version);
+    assert.ok(run(wrapper, ['ls']).includes('v' + Bun.version));
+    run(wrapper, ['use', 'default']);
+    const bin = join(bvmDir, 'current', 'bin');
+    writeFileSync(join(bin, 'local-tool'), '#!/bin/sh\necho "$BUN_INSTALL"\n', { mode: 0o755 });
+    run(wrapper, ['rehash', '--silent']);
+    assert.equal(run(join(bvmDir, 'shims', 'local-tool'), []), join(bvmDir, 'versions', 'v' + Bun.version));
 
-    // 6) Verify global package isolation (no ~/.bun in this sandbox HOME)
-    console.log('📦 Verifying global install isolation (no ~/.bun leakage)...');
-    await $`${bvmCmd} use default`.env(env).quiet();
-
-    // Avoid network dependency for release verification: install a local dummy package globally.
-    const localPkgDir = join(sandbox.homeDir, 'local-global-pkg');
-    mkdirSync(localPkgDir, { recursive: true });
-    writeFileSync(
-      join(localPkgDir, 'package.json'),
-      JSON.stringify(
-        {
-          name: 'bvm-local-global-pkg',
-          version: '0.0.0',
-          bin: {
-            'bvm-local-cmd': 'cli.js',
-          },
-        },
-        null,
-        2,
-      ) + '\n',
-      'utf-8',
-    );
-    writeFileSync(
-      join(localPkgDir, 'cli.js'),
-      '#!/usr/bin/env node\nconsole.log("bvm-local-cmd ok");\n',
-      'utf-8',
-    );
-
-    await $`${bunShim} install -g ${localPkgDir}`.env(env);
-    if (existsSync(join(sandbox.homeDir, '.bun'))) {
-      throw new Error(`Detected unexpected ~/.bun directory inside sandbox HOME: ${join(sandbox.homeDir, '.bun')}`);
-    }
-    // Ensure new command is exposed via shims after install
-    await $`${bvmCmd} rehash --silent`.env(env).quiet();
-    const localCmdShim = join(shimsDir, process.platform === 'win32' ? 'bvm-local-cmd.cmd' : 'bvm-local-cmd');
-    if (!existsSync(localCmdShim)) {
-      throw new Error(`Global command shim missing after local install: ${localCmdShim}`);
-    }
-
-    console.log('\n✅ E2E NPM verification passed (sandboxed).');
+    // Simulate a package update after the user has switched away from the private host.
+    const alternate = join(bvmDir, 'versions', 'v0.0.1', 'bin');
+    mkdirSync(alternate, { recursive: true });
+    writeFileSync(join(alternate, 'bun'), '#!/bin/sh\necho 0.0.1\n', { mode: 0o755 });
+    run(wrapper, ['default', '0.0.1']);
+    run(wrapper, ['use', 'default']);
+    const current = readlinkSync(join(bvmDir, 'current'));
+    run('npm', ['rebuild', 'bvm-core', '--prefix', npmPrefix, '--offline', '--foreground-scripts'], npmPrefix);
+    assert.match(readFileSync(wrapper, 'utf8'), /export BVM_INSTALL_SOURCE="npm"/);
+    assert.equal(readlinkSync(join(bvmDir, 'current')), current);
+    assert.equal(readFileSync(join(bvmDir, 'aliases', 'default'), 'utf8').trim(), 'v0.0.1');
+    assert.equal(run(shim, ['--version']), '0.0.1');
+    assert.equal(run(entry, ['--version']), version);
+    assert.ok(!existsSync(join(homeDir, '.bun')), 'Global tools leaked outside BVM_DIR');
+    // Exercise the published Bash installer using this archive as a local registry.
+    // No dist-tags file: the installer must request the exact fallback version.
+    const registry = join(homeDir, 'registry');
+    mkdirSync(join(registry, 'bvm-core'), { recursive: true });
+    const integrity = 'sha512-' + createHash('sha512').update(readFileSync(tarball)).digest('base64');
+    writeFileSync(join(registry, 'bvm-core', version), JSON.stringify({
+      dist: { tarball: pathToFileURL(resolve(tarball)).href, integrity },
+    }));
+    const standalone = join(homeDir, 'standalone');
+    const standaloneEnv = sandbox.env({
+      PATH: tools + ':' + process.env.PATH,
+      SHELL: '/bin/bash',
+      BVM_REGION: 'global',
+      BVM_DIR: standalone,
+      BVM_REGISTRY: pathToFileURL(registry).href,
+      BVM_INSTALL_VERSION: '',
+    });
+    const opts = { cwd: homeDir, env: standaloneEnv, encoding: 'utf8' as const, timeout: 30_000 };
+    execFileSync('bash', [join(installed, 'install.sh')], opts);
+    assert.equal(execFileSync(join(standalone, 'bin', 'bvm'), ['--version'], opts).trim(), version);
+    assert.equal(execFileSync(join(standalone, 'shims', 'bun'), ['--version'], opts).trim(), Bun.version);
+    console.log(`Verified bvm-core@${version} npm install, fingerprints, launchers, switching, reinstall and Bash installer.`);
   } finally {
     sandbox.cleanup();
   }
 }
 
-if (import.meta.main) {
-  runProtocol().catch((e) => {
-    console.error('\n💥 E2E NPM verification failed:');
-    console.error(e);
-    process.exit(1);
-  });
-}
+if (import.meta.main) runProtocol(process.argv[2]);

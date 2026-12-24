@@ -19,18 +19,7 @@ describe("Shim Logic Integration", () => {
   });
 
   test("shim recursively finds .bvmrc in parent directory", async () => {
-    // Check if version dir exists
-    const versionDir = join(TEST_BVM_DIR, "versions", "v1.3.4");
-    console.log("Checking version dir:", versionDir);
-    console.log("Exists?", await Bun.file(versionDir).exists(), "or dir?", await Bun.file(join(versionDir, "bin", "bun")).exists());
-    
-    // List versions dir
-    const versionsDir = join(TEST_BVM_DIR, "versions");
-    try {
-        const files = await import("fs").then(fs => fs.readdirSync(versionsDir));
-        console.log("Versions installed:", files);
-    } catch (e) { console.log("Could not list versions dir", e); }
-
+    expect((await runBvm(['install', '1.0.0'])).exitCode).toBe(0);
     const parentDir = join(TEST_HOME, "parent");
     const childDir = join(parentDir, "child");
     
@@ -49,6 +38,7 @@ describe("Shim Logic Integration", () => {
         ...process.env,
         HOME: TEST_HOME,
         BVM_DIR: TEST_BVM_DIR,
+        BVM_ACTIVE_VERSION: '',
         // We must ensure the shim can find 'bvm' command if it needs it (it might not for basic version check)
         // But the shim sets PATH to include version bin.
       },
@@ -62,6 +52,48 @@ describe("Shim Logic Integration", () => {
 
     expect(proc.exitCode).toBe(0);
     expect(output.trim()).toBe("1.3.4");
+    expect((await runBvm(['current'], childDir)).output).toContain('v1.3.4 (.bvmrc)');
+    expect((await runBvm(['which'], childDir)).output).toContain('v1.3.4/bin/bun');
+    expect((await runBvm(['version', 'current'], childDir)).output).toContain('v1.3.4');
+    const session = await runBvm(['current'], childDir, { BVM_ACTIVE_VERSION: '1.0.0' });
+    expect(session.output).toContain('v1.0.0 (env)');
+    expect((await runBvm(['use'], childDir)).exitCode).toBe(0);
+    expect((await runBvm(['current'], TEST_HOME)).output).toContain('v1.3.4 (current)');
+  });
+
+  test('CLI and both shims skip an empty file and accept a prefixed project pin', async () => {
+    const project = join(TEST_HOME, 'workspace');
+    const cwd = join(project, 'packages', 'app');
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(project, '.bvmrc'), 'bun-v1.3.4\r\n');
+    writeFileSync(join(cwd, '.bvmrc'), '  \n');
+    const env = { ...process.env, BVM_DIR: TEST_BVM_DIR, BVM_ACTIVE_VERSION: '' };
+    expect((await runBvm(['current'], cwd)).output).toContain('v1.3.4 (.bvmrc)');
+    const unix = Bun.spawnSync([join(TEST_BVM_DIR, 'shims', 'bun'), '--version'], { cwd, env });
+    expect(unix.stdout.toString().trim()).toBe('1.3.4');
+    // Use the same test executable as bun.exe to exercise Windows JS routing on POSIX.
+    const { symlinkSync } = await import('node:fs');
+    symlinkSync('bun', join(TEST_BVM_DIR, 'versions', 'v1.3.4', 'bin', 'bun.exe'));
+    const win = Bun.spawnSync([process.execPath, join(process.cwd(), 'src/templates/win/bvm-shim.js'), 'bun', '--version'], { cwd, env });
+    expect(win.stdout.toString().trim()).toBe('1.3.4');
+  });
+
+  test('CLI and both shims reject paths in a project version pin', async () => {
+    const cwd = join(TEST_HOME, 'invalid-pin');
+    mkdirSync(cwd, { recursive: true });
+    writeFileSync(join(cwd, '.bvmrc'), '../runtime');
+    const env = { ...process.env, BVM_DIR: TEST_BVM_DIR, BVM_ACTIVE_VERSION: '' };
+    const current = await runBvm(['current'], cwd);
+    expect(current.exitCode).toBe(1);
+    expect(current.allOutput).toContain('Invalid Bun version');
+    for (const command of [
+      [join(TEST_BVM_DIR, 'shims', 'bun'), '--version'],
+      [process.execPath, join(process.cwd(), 'src/templates/win/bvm-shim.js'), 'bun', '--version'],
+    ]) {
+      const result = Bun.spawnSync(command, { cwd, env });
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr.toString()).toContain('Invalid Bun version');
+    }
   });
 
   test("shim injects BUN_INSTALL environment variable", async () => {

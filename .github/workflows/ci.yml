@@ -2,8 +2,7 @@ name: CI
 
 on:
   pull_request:
-  push:
-    branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -44,6 +43,8 @@ jobs:
           test/bunfig_gen.test.ts
           test/platform_detection.test.ts
           test/runtime_version_sync.test.ts
+          test/upgrade_logic.test.ts
+          test/setup_windows_migration.test.ts
           test/install_integrity_contract.test.ts
           test/release_contract.test.ts
           website/test/install-function.test.ts
@@ -65,11 +66,12 @@ jobs:
           test/e2e/install.test.ts
           test/e2e/maintenance.test.ts
           test/e2e/npm_verify_safety.test.ts
+          test/e2e/upgrade.test.ts
 
       - name: Coverage
         if: runner.os == 'Linux'
         run: bun run test:coverage
 
-      - name: Validate package contents
-        if: runner.os == 'Linux'
-        run: bun pm pack --dry-run
+      - name: Verify a real npm package installation
+        if: runner.os != 'Windows'
+        run: bun run test:e2e:npm

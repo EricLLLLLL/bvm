@@ -6,10 +6,18 @@ on:
     branches: [main]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+
   check-and-publish:
+    needs: verify
+    if: github.ref == 'refs/heads/main'
+    concurrency: production-release
+    permissions:
+      contents: write
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -32,16 +40,22 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
           echo "package=$PACKAGE_NAME" >> "$GITHUB_OUTPUT"
+          echo "TARBALL=./dist/$PACKAGE_NAME-$VERSION.tgz" >> "$GITHUB_ENV"
+          if [ -f "docs/releases/v$VERSION.md" ]; then
+            echo "notes=docs/releases/v$VERSION.md" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Check npm publication status
         id: npm
         shell: bash
         run: |
-          if npm view "${{ steps.release.outputs.package }}@${{ steps.release.outputs.version }}" version >/dev/null 2>&1; then
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          else
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          fi
+          STATUS=$(curl --silent --show-error --retry 3 --max-time 30 -o /dev/null -w '%{http_code}' \
+            "https://registry.npmjs.org/${{ steps.release.outputs.package }}/${{ steps.release.outputs.version }}")
+          case "$STATUS" in
+            200) echo "publish=false" >> "$GITHUB_OUTPUT" ;;
+            404) echo "publish=true" >> "$GITHUB_OUTPUT" ;;
+            *) echo "Unexpected npm registry response ($STATUS)" >&2; exit 1 ;;
+          esac
 
       - name: Check npm authentication
         if: steps.npm.outputs.publish == 'true'
@@ -59,6 +73,15 @@ jobs:
       - name: Calculate artifact fingerprints
         if: steps.npm.outputs.publish == 'true'
         run: bun run scripts/fingerprint.ts
+
+      - name: Pack and test the release archive
+        if: steps.npm.outputs.publish == 'true'
+        shell: bash
+        run: |
+          npm pack --offline --pack-destination dist
+          bun run test:e2e:npm "$TARBALL"
+          npm publish --dry-run --offline --ignore-scripts --access public "$TARBALL" --registry=https://registry.npmjs.org/
+          (cd dist && sha256sum "${TARBALL##*/}" > "${TARBALL##*/}.sha256")
 
       - name: Create immutable release tag
         if: steps.npm.outputs.publish == 'true'
@@ -79,14 +102,17 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         shell: bash
-        run: npm publish --access public --userconfig "$RUNNER_TEMP/bvm.npmrc" --registry=https://registry.npmjs.org/
+        run: npm publish --access public "$TARBALL" --userconfig "$RUNNER_TEMP/bvm.npmrc" --registry=https://registry.npmjs.org/
 
       - name: Create GitHub release
         if: steps.npm.outputs.publish == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.release.outputs.tag }}
+          body_path: ${{ steps.release.outputs.notes }}
           files: |
+            ${{ env.TARBALL }}
+            ${{ env.TARBALL }}.sha256
             dist/index.js
             dist/bvm-shim.sh
             dist/bvm-shim.js

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { mkdtemp, rm } from 'fs/promises';
+import { mkdir, mkdtemp, rm, symlink } from 'fs/promises';
 import { tmpdir } from 'os';
 import { join } from 'path';
 
@@ -14,6 +14,15 @@ afterEach(async () => {
 });
 
 describe('postinstall private runtime validation', () => {
+  test.skipIf(process.platform === 'win32')('rejects a binary reporting a different version', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'bvm-postinstall-runtime-'));
+    testDirs.push(root);
+    const bin = join(root, 'runtime', 'v0.0.1', 'bin');
+    await mkdir(bin, { recursive: true });
+    await symlink(process.execPath, join(bin, 'bun'));
+    expect(postinstall.isUsablePrivateRuntime!(root, 'v0.0.1')).toBe(false);
+  });
+
   test('rejects a runtime without a physical Bun executable', async () => {
     const root = await mkdtemp(join(tmpdir(), 'bvm-postinstall-runtime-'));
     testDirs.push(root);

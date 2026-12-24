@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, it, expect, beforeAll, afterAll } from "bun:test";
 import { readFileSync, writeFileSync } from "fs";
 import { join } from "path";
@@ -25,6 +26,13 @@ describe("Fingerprint Script", () => {
         // Rebuilding after refreshing the manifest must not embed the previous digest.
         const cli = readFileSync(join(process.cwd(), 'dist', 'index.js'), 'utf8');
         expect(cli).not.toContain('bvm_artifact_sha256');
+        // Identifier minification can change variable names based on digest characters
+        // in package.json even though only the package version is bundled.
+        const rebuilt = await execa(process.execPath, ['run', 'build:cli'], {
+          encoding: 'buffer',
+          stripFinalNewline: false,
+        });
+        expect(createHash('sha256').update(rebuilt.stdout).digest('hex')).toBe(pkg.bvm_artifact_sha256.cli);
         const projectDir = process.cwd().replaceAll('\\', '/');
         expect(cli.replaceAll('\\\\', '/').includes(projectDir)).toBe(false);
         

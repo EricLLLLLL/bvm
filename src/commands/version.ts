@@ -1,53 +1,7 @@
-import { BVM_ALIAS_DIR } from '../constants';
-import { getInstalledVersions, normalizeVersion, pathExists, readTextFile, getActiveVersion, resolveVersion } from '../utils';
-import { resolveAliasPath } from '../utils/alias-name';
 import { withSpinner } from '../command-runner';
+import { resolveLocalVersion } from '../core/version';
 
-/**
- * Resolves a version-ish string to an installed version.
- * Supports:
- * - "current" -> currently active version
- * - "default" (or any alias) -> resolved alias
- * - "1.1" -> highest installed satisfying 1.1
- * - "1.1.38" -> exact match
- */
-export async function resolveLocalVersion(spec: string): Promise<string | null> {
-  // 1. Handle "current"
-  if (spec === 'current') {
-    const { version } = await getActiveVersion();
-    return version;
-  }
-
-  // 2. Handle Alias or 'latest'
-  if (spec === 'latest') {
-      const installed = await getInstalledVersions();
-      if (installed.length > 0) {
-          // getInstalledVersions returns sorted list (descending)
-          return installed[0];
-      }
-      return null;
-  }
-
-  let aliasPath: string | null = null;
-  try {
-    aliasPath = resolveAliasPath(BVM_ALIAS_DIR, spec);
-  } catch {
-    aliasPath = null;
-  }
-  if (aliasPath && await pathExists(aliasPath)) {
-    try {
-      const aliasTarget = (await readTextFile(aliasPath)).trim();
-      return normalizeVersion(aliasTarget);
-    } catch { return null; }
-  }
-
-
-  // 3. Handle Semver / Exact
-  const installed = await getInstalledVersions(); // Returns normalized vX.Y.Z
-
-  // Use the shared resolveVersion utility for consistent behavior
-  return resolveVersion(spec, installed);
-}
+export { resolveLocalVersion };
 
 export async function displayVersion(spec: string): Promise<void> {
   await withSpinner(

@@ -1,6 +1,6 @@
 {
   "name": "bvm-core",
-  "version": "1.1.44",
+  "version": "1.2.0",
   "description": "Bun version manager with reliable public-mirror downloads for mainland China, cross-platform switching, and runtime isolation.",
   "main": "dist/index.js",
   "bin": {
@@ -19,7 +19,8 @@
   },
   "scripts": {
     "dev": "bun run src/index.ts",
-    "build": "bun run scripts/check-templates.ts && bun build src/index.ts --target=bun --outfile dist/index.js --minify && bun run scripts/sync-runtime.ts",
+    "build:cli": "bun build src/index.ts --target=bun --minify-syntax --minify-whitespace",
+    "build": "bun run scripts/check-templates.ts && bun run build:cli --outfile dist/index.js && bun run scripts/sync-runtime.ts",
     "pack": "bun run build && bun pm pack",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p website/tsconfig.json",
@@ -92,10 +93,10 @@
     "typescript": "^5"
   },
   "bvm_artifact_sha256": {
-    "cli": "10bd38ee1c2bd2cd6ec9ee6d9139c5f7ac05c4197205519f1541e4ea5a01051d",
-    "shim_win": "356a7cf7090d6ccd4d5edaa37c16eeb20deb2cc6278a800708b2636108572c5b",
-    "shim_unix": "64a5a5c7cc55c70922f668ca4c94ddbf84d25febb14a93b4dda13ba7a4b8226d",
-    "install_sh": "8f34769d60e24be3aae37c999d68ee7df88423c44978f0c6e5b2eb1f9cadb3a9",
-    "install_ps1": "dd6153708421708b0f4b13a37a6c074d45e3d17e210a5c350b48a9df062bdd2f"
+    "cli": "80de5af27f50b53d19fed209bf2862be553072298ecf9581d57b6ea99a45a970",
+    "shim_win": "186b9ca889272437c751e2959e7899dbaa59143a6f202ec00bfd64badc345314",
+    "shim_unix": "deda669e788959d86cd4008aa3e8b36e5c0245f99d0c27c61cd6981826767be2",
+    "install_sh": "116b6fb43a5f52e753f09d3f5a82d384a8881bc6983d480ed4b3dc802ab1ef24",
+    "install_ps1": "14ae143aa9ae654fbdea07f2a9704e20aeb559515ae0081a82377cb34f7549a4"
   }
 }
